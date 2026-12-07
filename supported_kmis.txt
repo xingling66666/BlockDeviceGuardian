@@ -1,2 +1,8 @@
+android12-5.10
+android13-5.10
+android13-5.15
+android14-5.15
 android14-6.1
+android15-6.6
 6.1.157-android14-11-g78a0a76cd7b7-ab15497637
+6.1.138-android14-11-g0c3d559bcd85-ab14529422
