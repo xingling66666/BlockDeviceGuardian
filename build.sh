@@ -4,6 +4,7 @@ set -e
 cd "$(dirname "$0")"
 VER=$(sed -n 's/^version=//p' module.prop)
 OUT="dist/BlockDeviceGuardian-${VER}.zip"
+mkdir -p dist
 rm -f "$OUT"
 tmp=$(mktemp -d)
 cp module.prop customize.sh post-fs-data.sh boot-completed.sh uninstall.sh control.sh protect.list protect.list.full supported_kmis.txt config.conf README.md "$tmp"/
