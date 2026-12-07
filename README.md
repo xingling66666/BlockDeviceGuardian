@@ -41,7 +41,7 @@ PROTECT_ALL=1
 - `DRY_RUN=1`：只记录 `would_deny`，不实际拒绝，便于观察。
 - `GRACE=N`：模块加载后额外放行 N 秒（默认 0，不建议在 0.9.0-beta 使用）。
 
-修改 `config.conf` 后需要卸载再加载，或重启让 `boot-completed.sh` 重新读取。
+修改 `config.conf` 后需要卸载再加载，或重启让 `boot-completed.sh` 重新读取。现在 `control.sh load` / `reload` 会直接加载并 arm，`unload` 后再 `load` 不需要额外执行 `arm`。
 
 ## OTA 模式
 
@@ -100,3 +100,7 @@ KDIR=/opt/ddk/kdir/android14-6.1 KMI=android14-6.1 ./build-ko-ddK.sh
 ## 版本
 
 - 0.9.0-beta：全块设备保护、EPERM、boot-completed 加载、无 Launcher 检测、无固定 sleep、移除旧 Aa0/service.sh。
+
+## License
+
+This project is licensed under the **GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)**. See [LICENSE](LICENSE).

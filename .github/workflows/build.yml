@@ -95,4 +95,5 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: BlockDeviceGuardian (BDG) ${{ github.ref_name }}
           files: dist/*.zip
+          overwrite_files: true
           generate_release_notes: true

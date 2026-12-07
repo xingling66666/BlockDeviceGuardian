@@ -125,13 +125,13 @@ do_load() {
     rc=$?
     if [ $rc -eq 0 ]; then
         if [ "$PROTECT_ALL" = "1" ]; then
-            echo "BlockDeviceGuardian (BDG) loaded (unarmed): mode=$MODE grace=$GRACE dry_run=$DRY_RUN protect_all=1 (all block except loop)"
+            echo "BlockDeviceGuardian (BDG) loaded: mode=$MODE grace=$GRACE dry_run=$DRY_RUN protect_all=1 (all block except loop)"
         else
             case "$PROTECT_DEVS" in
                 "") _protect_count=0 ;;
                 *) _protect_count=$(printf '%s\n' "$PROTECT_DEVS" | tr ',' '\n' | wc -l) ;;
             esac
-            echo "BlockDeviceGuardian (BDG) loaded (unarmed): mode=$MODE grace=$GRACE dry_run=$DRY_RUN strict_read=$STRICT_READ protect=$_protect_count devs"
+            echo "BlockDeviceGuardian (BDG) loaded: mode=$MODE grace=$GRACE dry_run=$DRY_RUN strict_read=$STRICT_READ protect=$_protect_count devs"
         fi
     fi
     return $rc
@@ -152,14 +152,14 @@ do_arm() {
 
 case "$1" in
     boot)
-        do_load
+        do_load && do_arm
         ;;
     boot-arm)
         # Called from /data/adb/post-fs-data.d/Aa0.sh as the earliest loader.
         do_load && do_arm
         ;;
     load)
-        do_load
+        do_load && do_arm
         ;;
     arm)
         do_arm
@@ -264,8 +264,8 @@ case "$1" in
             echo "BlockDeviceGuardian (BDG) is loaded; unload with the key first, then reload"
             exit 1
         fi
-        do_load
-        echo "reloaded unarmed; run 'control.sh arm' when ready"
+        do_load && do_arm
+        echo "reloaded and armed"
         ;;
     *)
         echo "usage: $0 {boot|boot-arm|load|arm|disarm|unload <key>|ota [key]|status|detect-kmi|set protect_all=0|1 mode=system|strict grace=SEC dry_run=0|1 strict_read=0|1|reload}"
