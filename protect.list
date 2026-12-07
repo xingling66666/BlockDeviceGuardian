@@ -1,0 +1,69 @@
+# BlockDeviceGuardian (BDG) 0.9.0-beta 默认保护名单（仅在 PROTECT_ALL=0 时使用；默认 PROTECT_ALL=1 会拒绝所有非 loop 块设备的读写）。
+# 跨机型只拦“写”，读全部放行，避免不同厂商 init/vendor 服务读分区时卡开机。
+# 名单覆盖 Qualcomm / MTK / 旧机型的启动链和 modem 固件；不存在自动跳过。
+# 不包含 boot/init_boot/vendor_boot/recovery/dtbo/vbmeta/super/userdata/
+# metadata/cache，也不包含 persist/misc/efs/nvram/nvdata/persistent/
+# devinfo/frp/ssd：这些可能在运行时被系统或 vendor 写入，默认保护会卡开机。
+
+# Qualcomm / 通用启动链
+abl
+ablbak
+xbl
+xblbak
+xbl_config
+xbl_config_nof
+tz
+tzbak
+rpm
+rpmbak
+hyp
+hypbak
+devcfg
+devcfgbak
+aop
+aop_config
+qupfw
+uefisecapp
+keymaster
+keymasterbak
+cmnlib
+cmnlib64
+mdtp
+mdtpsecapp
+
+# 旧机型启动链
+sbl1
+sbl1bak
+aboot
+abootbak
+bootloader
+bootloader2
+bootloaderbak
+
+# 基带 / modem 固件
+modem
+modemfirmware
+NON-HLOS
+modemst1
+modemst2
+fsg
+
+# MediaTek 启动链
+preloader
+preloader_backup
+lk
+lk2
+tee1
+tee2
+gz1
+gz2
+scp
+sspm
+mcupm
+spmfw
+pi_img
+md1img
+protect1
+protect2
+seccfg
+boot_para

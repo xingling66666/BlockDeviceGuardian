@@ -1,0 +1,6 @@
+id=blockguardian
+name=BlockDeviceGuardian (BDG)
+version=0.9.0-beta
+versionCode=900
+author=BlockDeviceGuardian (BDG)
+description=Root-only KernelSU/Magisk module. 0.9.0-beta protects EVERY block device except loop devices: non-loop block opens are denied with EPERM. It is loaded by boot-completed.sh only after boot completes; there is no launcher detection and no fixed sleep delay. The install-generated unload key is shown once and only its hash is stored; rmmod is locked. OTA mode unloads and disables the module until manually re-enabled.

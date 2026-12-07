@@ -1,0 +1,98 @@
+name: Build BlockDeviceGuardian (BDG)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bdg-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.kmi }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kmi: android12-5.10
+            ddk_release: '20251016'
+          - kmi: android13-5.10
+            ddk_release: '20251016'
+          - kmi: android13-5.15
+            ddk_release: '20251016'
+          - kmi: android14-5.15
+            ddk_release: '20251016'
+          - kmi: android14-6.1
+            ddk_release: '20251016'
+          - kmi: android15-6.6
+            ddk_release: '20251016'
+    container:
+      image: ghcr.io/ylarod/ddk:${{ matrix.kmi }}-${{ matrix.ddk_release }}
+      options: --privileged
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build KO for ${{ matrix.kmi }}
+        env:
+          KMI: ${{ matrix.kmi }}
+          OUT: out/blockguardian-${{ matrix.kmi }}-arm64.ko
+        run: |
+          set -eu
+          test -n "${KERNEL_SRC:-}"
+          sh ./build-ko-ddK.sh
+          test -f "$OUT"
+
+      - name: Upload KO
+        uses: actions/upload-artifact@v4
+        with:
+          name: blockguardian-${{ matrix.kmi }}
+          path: out/blockguardian-${{ matrix.kmi }}-arm64.ko
+          if-no-files-found: error
+
+  package:
+    name: Package and release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download matrix KOs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: blockguardian-*
+          path: kmi
+          merge-multiple: true
+
+      - name: Build module zip
+        run: |
+          set -eu
+          chmod +x build.sh
+          ./build.sh
+          ls -lh dist
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlockDeviceGuardian-package
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: BlockDeviceGuardian (BDG) ${{ github.ref_name }}
+          files: dist/*.zip
+          generate_release_notes: true

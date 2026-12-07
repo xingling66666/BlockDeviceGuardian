@@ -1,0 +1,17 @@
+# build outputs
+/dist/
+/out/
+/src/*.o
+/src/*.ko
+/src/.*.cmd
+/src/*.mod
+/src/*.mod.c
+/src/Module.symvers
+/src/modules.order
+# QEMU/test artifacts
+/test/rootfs*/
+/test/*.cpio.gz
+/test/*.log
+/test/*.ko
+# local editor/runtime
+*.swp

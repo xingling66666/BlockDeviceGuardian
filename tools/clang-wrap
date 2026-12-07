@@ -1,0 +1,12 @@
+#!/bin/bash
+args=()
+for a in "$@"; do
+    case "$a" in
+        -fconserve-stack|-Wno-maybe-uninitialized|-Wno-alloc-size-larger-than|-Wimplicit-fallthrough=5)
+            ;;
+        *)
+            args+=("$a")
+            ;;
+    esac
+done
+exec /usr/lib/llvm-22/bin/clang "${args[@]}"
