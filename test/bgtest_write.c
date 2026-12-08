@@ -6,18 +6,20 @@
 
 struct t { const char *label; const char *path; int read_ok; int write_ok; };
 static const struct t tests[] = {
-    {"abl-a",     "/dev/block/by-name/abl_a",   1, 0},
-    {"abl-b",     "/dev/block/by-name/abl_b",   1, 0},
-    {"modem-a",   "/dev/block/by-name/modem_a", 1, 0},
-    {"modem-b",   "/dev/block/by-name/modem_b", 1, 0},
-    {"boot-a",    "/dev/block/by-name/boot_a",  1, 1},
+    /* 0.9.3: every open of a protected block device is denied, not just
+     * writes.  These are the non-whitelisted cases. */
+    {"abl-a",     "/dev/block/by-name/abl_a",   0, 0},
+    {"abl-b",     "/dev/block/by-name/abl_b",   0, 0},
+    {"modem-a",   "/dev/block/by-name/modem_a", 0, 0},
+    {"modem-b",   "/dev/block/by-name/modem_b", 0, 0},
+    {"boot-a",    "/dev/block/by-name/boot_a",  0, 0},
     {"loop0",     "/dev/loop0",                 1, 1},
     {"null",      "/dev/null",                  1, 1},
 };
 
 int main(void) {
     int i, fail = 0;
-    printf("BG === write-only protection test begin ===\n");
+    printf("BG === deny-all-opens test begin (0.9.3) ===\n");
     for (i = 0; i < (int)(sizeof(tests) / sizeof(tests[0])); i++) {
         int fd = open(tests[i].path, O_RDONLY);
         int rok = (fd >= 0);
@@ -35,6 +37,6 @@ int main(void) {
         if (rok != tests[i].read_ok) { printf("BG BAD read expectation: %s\n", tests[i].label); fail++; }
         if (wok != tests[i].write_ok) { printf("BG BAD write expectation: %s\n", tests[i].label); fail++; }
     }
-    printf("BG === write-only end fail=%d ===\n", fail);
+    printf("BG === deny-all-opens end fail=%d ===\n", fail);
     return fail ? 1 : 0;
 }
