@@ -2,18 +2,18 @@
 
 KernelSU / Magisk 模块，加载独立 LKM，不修改 boot 分区，不依赖 KPM / KernelPatch。
 
-## 0.9.2 工作方式
+## 0.9.3 工作方式
 
 - **不在开机阶段加载。** `post-fs-data.sh` 只清理旧版 `/data/adb/post-fs-data.d/Aa0.sh` 和旧版 `service.sh` 启动器，不会 insmod。
 - 由 `boot-completed.sh` 在开机完成后直接执行 `control.sh load` 并 `arm`。不再检测 Launcher，不依赖 `dumpsys`，也没有固定 `sleep N` 启动延时。
 - 旧的 `service.sh` 不再打包；升级时 `post-fs-data.sh` 会删除残留在模块目录里的旧文件，避免它继续等待桌面。
-- 加载后保护**除 loop 设备以外的所有块设备**，默认只拦**写**打开：任何用户进程以写方式打开非 loop 块设备都返回 `EPERM`（errno=1）；读打开放行，除非显式设置 `STRICT_READ=1`。loop 设备、字符设备、普通文件不拦。
-- 系统进程白名单（`init`/`vold`/`vold_prepare_subdirs`/`ueventd`/`fsck`/`fsck.f2fs`/`e2fsck`）在**两种模式下都生效**：命中白名单的进程可以读写受保护设备，避免 vold/fsck 被拒绝后把存储栈卡死。`PROTECT_ALL=1` 时 `control.sh` 仍然会计算并传入 `system_dev`。
+- 加载后保护**除 loop 设备以外的所有块设备**，**任何打开操作都拦**：任何用户进程以读或写方式打开非 loop 块设备都返回 `EPERM`（errno=1），不再区分读写。loop 设备、字符设备、普通文件不拦。
+- 系统进程白名单（`init`/`vold`/`vold_prepare_subdirs`/`ueventd`/`fsck`/`fsck.f2fs`/`e2fsck`）是**唯一放行通道**：命中白名单的进程可以读写受保护设备，避免 vold/fsck 被拒绝后把存储栈卡死。因为现在连读也拦，`system_dev` 变成**必需项**：`PROTECT_ALL=1` 时取不到 `system_dev` 会拒绝加载，而不是带着残缺白名单上线。
 - 内核线程（`current->mm == NULL`）不拦，避免内核自己的块 I/O 被误伤。
 - 拒绝日志使用 `pr_info_ratelimited` 限流：拒绝路径跑在 BRK 异常处理里（关中断、禁抢占），无限流的 `printk` 会把一次拒绝放大成硬卡死。
 - 模块加载后持有自身引用，普通 `rmmod` 返回 `EPERM`；只有 `control.sh unload <key>` 输入正确密钥才允许卸载。
 
-这意味着加载后 `dd`、`mount`、`blkid`、OTA、USB 存储挂载等**写**访问块设备的操作都会被拒绝，这是“保护所有块设备”的预期代价；只读访问（`blkid` 探测、`vold` 校验、`fsck` 检查）默认放行，因此正常开机流程和存储服务不受影响。由于模块在开机完成后才加载，开机阶段本身也不会被波及。
+这意味着加载后 `dd`、`mount`、`blkid`、OTA、USB 存储挂载等对块设备的打开都会被拒绝，读写都一样，这是“保护所有块设备、任何打开都不行”的预期代价。能正常工作的只有白名单里的 init/vold/ueventd/fsck。由于模块在开机完成后才加载，开机阶段本身也不会被波及。
 
 ## 安装 / 检查
 
@@ -34,15 +34,15 @@ su -c '/data/adb/modules/blockguardian/control.sh status'
 MODE=strict
 GRACE=0
 DRY_RUN=0
-STRICT_READ=0
+STRICT_READ=1
 PROTECT_ALL=1
 ```
 
-- `PROTECT_ALL=1`：保护所有块设备（loop 除外），`protect.list` 不参与；`system_dev` 仍会计算，用于系统进程白名单。
+- `PROTECT_ALL=1`：保护所有块设备（loop 除外），`protect.list` 不参与；`system_dev` 必须能取到，否则拒绝加载。
 - `PROTECT_ALL=0`：退回旧版 `protect.list` 名单模式；此时 `system_dev` 取不到会拒绝加载（避免无白名单地拦设备）。
-- `STRICT_READ=1`：连**读**也要过白名单；非系统进程读受保护设备同样返回 `EPERM`。默认 `0`，只有在自己机型上验证过再开，否则可能卡住 vold/fsck。
+- `STRICT_READ=1`（默认）：读、写打开都要过白名单，非系统进程读受保护设备同样返回 `EPERM`。改成 `0` 才回到旧的「只拦写」行为，属于降级开关。
 - `DRY_RUN=1`：只记录 `would_deny`，不实际拒绝，便于观察。
-- `GRACE=N`：模块加载后额外放行 N 秒（默认 0，不建议在 0.9.2 使用）。
+- `GRACE=N`：模块加载后额外放行 N 秒（默认 0，不建议在 0.9.3 使用）。
 
 修改 `config.conf` 后需要卸载再加载，或重启让 `boot-completed.sh` 重新读取。现在 `control.sh load` / `reload` 会直接加载并 arm，`unload` 后再 `load` 不需要额外执行 `arm`。
 
@@ -100,17 +100,18 @@ KDIR=/opt/ddk/kdir/android14-6.1 KMI=android14-6.1 ./build-ko-ddK.sh
 发布流程：
 
 ```sh
-git tag v0.9.2
+git tag v0.9.3
 git push origin main --tags
 ```
 
-CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDeviceGuardian-0.9.2.zip` 并发到 Releases。刷机只装 Release 里的 zip，不要用仓库工作区里的产物。
+CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDeviceGuardian-0.9.3.zip` 并发到 Releases。刷机只装 Release 里的 zip，不要用仓库工作区里的产物。
 
 ## 版本
 
 - 0.9.0-beta：全块设备保护、EPERM、boot-completed 加载、无 Launcher 检测、无固定 sleep、移除旧 Aa0/service.sh。
 - 0.9.1：修复加载后卡死/强制重启。`protect_all=1` 不再短路掉读放行和系统进程白名单（原实现把这两道闸门变成死代码，vold/fsck 被拒后连锁卡住存储栈）；拒绝日志改为限流；`bg_exe_allowed()` 用 RCU 读 `mm->exe_file`；`__arm64_sys_delete_module` 钩子在原子上下文里改用不触发缺页的用户拷贝；`/proc` 读取修正 `snprintf` 截断长度。
 - 0.9.2：修复 0.9.1 的 `insmod` 失败（`Unknown symbol copy_from_user_nofault`）。0.9.1 的 `__arm64_sys_delete_module` 钩子调用了 `copy_from_user_nofault()`，该符号不在 GKI 导出给模块的符号表里，导致 6 个 KMI 的 KO 全部加载失败、模块从未生效。现改为模块内自带的 `bg_copy_from_user_nofault()`：用内联 `__get_user()` 在 `pagefault_disable()` 区间逐字节拷贝，既不睡也不 oops，语义与 nofault 版本一致，且不引入任何外部符号。
+- 0.9.3：把默认策略改回「任何打开都拦」。0.9.1 为了让卡死的机型能开机，把 `protect_all=1` 降级成只拦写、读放行，这个改动没有经过确认，属于越权改需求。0.9.3 起 `strict_read` 默认为 1：读、写打开一律 `EPERM`，只有 init/vold/ueventd/fsck 白名单放行；`STRICT_READ=0` 保留为显式降级开关。因为连读都拦，`PROTECT_ALL=1` 时 `system_dev` 取不到会直接拒绝加载。
 
 ## License
 

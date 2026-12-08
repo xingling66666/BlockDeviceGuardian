@@ -1,5 +1,5 @@
-# BlockDeviceGuardian (BDG) 0.9.1 默认保护名单（仅在 PROTECT_ALL=0 时使用；默认 PROTECT_ALL=1 只拒绝非 loop 块设备的写打开，读默认放行）。
-# 跨机型只拦“写”，读全部放行，避免不同厂商 init/vendor 服务读分区时卡开机。
+# BlockDeviceGuardian (BDG) 0.9.3 默认保护名单（仅在 PROTECT_ALL=0 时使用；默认 PROTECT_ALL=1 会拒绝非 loop 块设备的任何打开，读写都一样）。
+# 名单模式下列出的分区读、写打开都会被拒，只有 init/vold/ueventd/fsck 白名单放行。
 # 名单覆盖 Qualcomm / MTK / 旧机型的启动链和 modem 固件；不存在自动跳过。
 # 不包含 boot/init_boot/vendor_boot/recovery/dtbo/vbmeta/super/userdata/
 # metadata/cache，也不包含 persist/misc/efs/nvram/nvdata/persistent/

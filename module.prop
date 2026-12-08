@@ -1,6 +1,6 @@
 id=blockguardian
 name=BlockDeviceGuardian (BDG)
-version=0.9.2
-versionCode=903
+version=0.9.3
+versionCode=904
 author=BlockDeviceGuardian (BDG)
-description=Root-only KernelSU/Magisk module. 0.9.2 protects EVERY block device except loop devices: non-loop WRITE opens are denied with EPERM by default (reads pass unless STRICT_READ=1), and init/vold/ueventd/fsck stay whitelisted so the storage stack cannot wedge. It is loaded by boot-completed.sh only after boot completes; there is no launcher detection and no fixed sleep delay. The install-generated unload key is shown once and only its hash is stored; rmmod is locked. OTA mode unloads and disables the module until manually re-enabled.
+description=Root-only KernelSU/Magisk module. 0.9.3 protects EVERY block device except loop devices: ANY open (read or write) is denied with EPERM unless the caller is init/vold/ueventd/fsck, which stay whitelisted so the storage stack cannot wedge. It is loaded by boot-completed.sh only after boot completes; there is no launcher detection and no fixed sleep delay. The install-generated unload key is shown once and only its hash is stored; rmmod is locked. OTA mode unloads and disables the module until manually re-enabled.

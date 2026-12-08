@@ -35,7 +35,7 @@ static int bg_mode;              /* 0=strict, 1=system */
 static char *bg_mode_str = "strict";
 static int bg_grace_secs = BG_DEFAULT_GRACE;
 static bool bg_dry_run;
-static bool bg_strict_read;
+static bool bg_strict_read = true;   /* default: deny reads too */
 static bool bg_protect_all;
 static bool bg_armed;
 static bool bg_arm_on_load;
@@ -60,7 +60,7 @@ module_param_named(protect_all, bg_protect_all, bool, 0444);
 MODULE_PARM_DESC(protect_all, "1 = protect every block device except loop devices (major 7); overrides the protect list");
 module_param_named(dry_run, bg_dry_run, bool, 0444);
 module_param_named(strict_read, bg_strict_read, bool, 0444);
-MODULE_PARM_DESC(strict_read, "1 = also deny reads from non-system processes (not boot-safe on all devices); default 0 = write-only protection");
+MODULE_PARM_DESC(strict_read, "1 (default) = deny EVERY open (read and write) of a protected block device unless the process is whitelisted; 0 = legacy write-only mode");
 MODULE_PARM_DESC(dry_run, "log would-deny but do not deny");
 module_param_named(keyhash, bg_keyhash, charp, 0400);
 MODULE_PARM_DESC(keyhash, "SHA-256 hex digest of the install-generated unload key");
@@ -193,17 +193,18 @@ static int bg_pre_handler(struct kprobe *p, struct pt_regs *regs)
         return 0;
     }
 
-    /* Boot-safe default: only write opens are blocked.  Any process may
-     * read a protected partition; this keeps init/vendor boot flows working
-     * across devices.  strict_read=1 enables the old read whitelist for
-     * advanced users after testing their own device.
+    /* Deny EVERY userspace open of a protected block device, read or
+     * write, unless the caller is one of the whitelisted system binaries
+     * (init/vold/ueventd/fsck).  This is what "no open at all" means.
      *
-     * These two checks used to sit behind a "if (protect_all) goto deny"
-     * shortcut, which made them dead code in the default configuration:
-     * reads were denied as well and init/vold/fsck were not whitelisted,
-     * so a single blocked blkid/fsck/vold open could wedge the storage
-     * stack. */
-    if (!bg_write_open(regs) && !bg_strict_read) {
+     * The whitelist is not optional: it is the only thing that keeps the
+     * storage stack alive.  Without it a single denied vold/fsck/blkid
+     * open wedges the storage stack and the device watchdog-reboots.
+     *
+     * strict_read=0 restores the old write-only behaviour for anyone who
+     * really wants read access back; it is no longer the default.
+     */
+    if (!bg_strict_read && !bg_write_open(regs)) {
         atomic_long_inc(&bg_allowed_read);
         return 0;
     }
@@ -435,7 +436,7 @@ static ssize_t bg_proc_read(struct file *file, char __user *buf, size_t count,
     int len;
 
     len = snprintf(tmp, sizeof(tmp),
-                   "BlockDeviceGuardian (BDG) 0.9.1: enabled=%d armed=%d mode=%s dry_run=%d strict_read=%d protect_all=%d grace=%d left=%lld protect=%d system_dev=%u rmmod_locked=%d unload_authorized=%d denied=%ld other_allowed=%ld system_allowed=%ld read_allowed=%ld boot_allowed=%ld would_deny=%ld hook=blkdev_get_by_dev\n",
+                   "BlockDeviceGuardian (BDG) 0.9.3: enabled=%d armed=%d mode=%s dry_run=%d strict_read=%d protect_all=%d grace=%d left=%lld protect=%d system_dev=%u rmmod_locked=%d unload_authorized=%d denied=%ld other_allowed=%ld system_allowed=%ld read_allowed=%ld boot_allowed=%ld would_deny=%ld hook=blkdev_get_by_dev\n",
                    1, bg_armed ? 1 : 0,
                    bg_mode == 1 ? "system(exe-whitelist)" : "strict(exe-whitelist)",
                    bg_dry_run ? 1 : 0, bg_strict_read ? 1 : 0, bg_protect_all ? 1 : 0,

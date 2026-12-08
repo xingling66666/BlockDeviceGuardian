@@ -15,7 +15,7 @@ DISABLE_FILE="$MODDIR/disable"
 MODE=strict
 GRACE=0
 DRY_RUN=0
-STRICT_READ=0
+STRICT_READ=1
 PROTECT_ALL=1
 KEYHASH=
 
@@ -112,10 +112,14 @@ do_load() {
     # and a denied vold open is enough to wedge the storage stack.
     SYSTEM_DEV=$(system_dev)
     if [ "$PROTECT_ALL" = "1" ]; then
-        # 0.9.1: protect every block device except loop devices.  No
-        # curated partition list is used, but system_dev is still passed for
-        # the init/vold/fsck whitelist.
-        [ -n "$SYSTEM_DEV" ] || echo "warning: cannot determine system_dev; only PID 1 will be whitelisted"
+        # 0.9.3: protect every block device except loop devices.  No
+        # curated partition list is used, but system_dev is mandatory: with
+        # every open denied, it is the ONLY thing that keeps vold/fsck
+        # whitelisted.  Without it the storage stack wedges.
+        if [ -z "$SYSTEM_DEV" ] || [ "$SYSTEM_DEV" = 0 ]; then
+            echo "BlockDeviceGuardian (BDG): cannot determine system_dev; refusing to load (every open would be denied, including vold/fsck)"
+            return 1
+        fi
     else
         PROTECT_DEVS=$(collect_protect)
         if [ -z "$SYSTEM_DEV" ] || [ "$SYSTEM_DEV" = 0 ]; then
@@ -128,7 +132,7 @@ do_load() {
     rc=$?
     if [ $rc -eq 0 ]; then
         if [ "$PROTECT_ALL" = "1" ]; then
-            echo "BlockDeviceGuardian (BDG) loaded: mode=$MODE grace=$GRACE dry_run=$DRY_RUN protect_all=1 (all block except loop)"
+            echo "BlockDeviceGuardian (BDG) loaded: mode=$MODE grace=$GRACE dry_run=$DRY_RUN strict_read=$STRICT_READ protect_all=1 (all block except loop)"
         else
             case "$PROTECT_DEVS" in
                 "") _protect_count=0 ;;
@@ -225,7 +229,7 @@ case "$1" in
             echo "loaded: yes"
             cat /proc/blockguardian 2>/dev/null
             if [ "$PROTECT_ALL" = "1" ]; then
-                echo "protect_all=1 (all block devices except loop)"
+                echo "protect_all=1 (all block devices except loop), strict_read=$STRICT_READ"
             else
                 echo "protect_list=$(collect_protect)"
                 echo "system_dev=$(system_dev) strict_read=$STRICT_READ"
