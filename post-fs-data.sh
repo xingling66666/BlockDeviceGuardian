@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 0.9.0-beta: this script intentionally does nothing except clean up legacy
+# 0.9.1: this script intentionally does nothing except clean up legacy
 # loaders from older versions.  The guard MUST NOT load during boot.
 MODDIR=${0%/*}
 [ "$MODDIR" = "$0" ] && MODDIR=.

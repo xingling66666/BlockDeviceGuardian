@@ -1,4 +1,4 @@
-# BlockDeviceGuardian (BDG) 0.9.0-beta 可选完整名单（仅在 PROTECT_ALL=0 时使用；默认 PROTECT_ALL=1 不读取本表）。
+# BlockDeviceGuardian (BDG) 0.9.1 可选完整名单（仅在 PROTECT_ALL=0 时使用；默认 PROTECT_ALL=1 不读取本表）。
 # 只列不会被 Android 开机流程正常打开的启动链 / 固件 / 不可逆分区。
 # boot、init_boot、vendor_boot、recovery、dtbo、vbmeta、super、userdata、
 # metadata、cache 不在此列表，避免开机卡死。

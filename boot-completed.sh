@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# BlockDeviceGuardian (BDG) 0.9.0-beta boot-completed loader.
+# BlockDeviceGuardian (BDG) 0.9.1 boot-completed loader.
 #
 # This script is executed by Magisk/KernelSU only after boot has completed.
 # There is deliberately no desktop/launcher detection and no fixed sleep:

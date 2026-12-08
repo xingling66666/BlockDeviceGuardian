@@ -43,7 +43,7 @@ ui_print " Save it now. It is not stored in the module."
 ui_print "=============================================="
 ui_print " "
 
-# 0.9.0-beta: no early post-fs-data.d hook.  Remove old Aa0.sh and the old
+# 0.9.1: no early post-fs-data.d hook.  Remove old Aa0.sh and the old
 # service.sh launcher-detection loader from previous versions.
 rm -f /data/adb/post-fs-data.d/Aa0.sh 2>/dev/null
 rm -f /data/adb/modules/blockguardian/service.sh 2>/dev/null

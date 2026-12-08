@@ -12,6 +12,7 @@
 #include <linux/kprobes.h>
 #include <linux/ptrace.h>
 #include <linux/sched.h>
+#include <linux/rcupdate.h>
 #include <linux/kdev_t.h>
 #include <linux/errno.h>
 #include <linux/proc_fs.h>
@@ -91,40 +92,46 @@ static const char *const bg_system_exec_names[] = {
  */
 static bool bg_exe_allowed(void)
 {
+    struct mm_struct *mm = current->mm;
     struct file *exe;
     struct inode *inode;
     const char *name;
+    bool ok = false;
     int i;
 
-    if (!current->mm)
+    if (!mm)
         return true;
-    exe = current->mm->exe_file;
-    if (!exe)
-        return false;
-    inode = file_inode(exe);
-    if (!inode || !inode->i_sb)
-        return false;
-    if (!exe->f_path.dentry)
-        return false;
-    name = (const char *)exe->f_path.dentry->d_name.name;
-    if (!name)
-        return false;
 
     /* PID 1 on Android is the ramdisk /init, whose st_dev is the rootfs,
-     * not /system.  It must be able to read boot-critical partitions;
-     * writes are still denied below by bg_write_open(). */
-    if (!strcmp(name, "init"))
+     * not /system.  Match the pid, not the basename: a basename check can
+     * be forged by any process that execs a copy of itself called "init",
+     * which would hand it read (and write) access to every block device.
+     * /system/bin/init is still covered by the basename list below. */
+    if (task_pid_nr(current) == 1)
         return true;
 
     if (!bg_system_dev)
         return false;
-    if ((unsigned int)inode->i_sb->s_dev != bg_system_dev)
-        return false;
-    for (i = 0; i < ARRAY_SIZE(bg_system_exec_names); i++) {
-        if (!strcmp(name, bg_system_exec_names[i]))
-            return true;
+
+    /* mm->exe_file is published with rcu_assign_pointer() and swapped by
+     * execve(); dereferencing it without RCU is a use-after-free. */
+    rcu_read_lock();
+    exe = rcu_dereference(mm->exe_file);
+    if (exe && exe->f_path.dentry) {
+        inode = file_inode(exe);
+        if (inode && inode->i_sb &&
+            (unsigned int)inode->i_sb->s_dev == bg_system_dev) {
+            name = (const char *)exe->f_path.dentry->d_name.name;
+            for (i = 0; name && i < ARRAY_SIZE(bg_system_exec_names); i++) {
+                if (!strcmp(name, bg_system_exec_names[i])) {
+                    ok = true;
+                    break;
+                }
+            }
+        }
     }
-    return false;
+    rcu_read_unlock();
+    return ok;
 }
 
 static bool bg_is_protected(dev_t dev)
@@ -186,34 +193,39 @@ static int bg_pre_handler(struct kprobe *p, struct pt_regs *regs)
         return 0;
     }
 
-    if (bg_protect_all)
-        goto deny;
-
     /* Boot-safe default: only write opens are blocked.  Any process may
      * read a protected partition; this keeps init/vendor boot flows working
      * across devices.  strict_read=1 enables the old read whitelist for
-     * advanced users after testing their own device. */
-    if (!bg_write_open(regs)) {
-        if (!bg_strict_read) {
-            atomic_long_inc(&bg_allowed_read);
-            return 0;
-        }
-        if (bg_exe_allowed()) {
-            atomic_long_inc(&bg_allowed_system);
-            return 0;
-        }
+     * advanced users after testing their own device.
+     *
+     * These two checks used to sit behind a "if (protect_all) goto deny"
+     * shortcut, which made them dead code in the default configuration:
+     * reads were denied as well and init/vold/fsck were not whitelisted,
+     * so a single blocked blkid/fsck/vold open could wedge the storage
+     * stack. */
+    if (!bg_write_open(regs) && !bg_strict_read) {
+        atomic_long_inc(&bg_allowed_read);
+        return 0;
     }
 
-deny:
+    if (bg_exe_allowed()) {
+        atomic_long_inc(&bg_allowed_system);
+        return 0;
+    }
+
     if (bg_dry_run) {
         atomic_long_inc(&bg_would_deny);
-        pr_info("BlockDeviceGuardian (BDG): would deny block open dev=%x major=%u comm=%s\n",
+        pr_info_ratelimited("BlockDeviceGuardian (BDG): would deny block open dev=%x major=%u comm=%s\n",
                 (unsigned int)dev, major, current->comm);
         return 0;
     }
 
     atomic_long_inc(&bg_denied);
-    pr_info("BlockDeviceGuardian (BDG): denied block open dev=%x major=%u comm=%s\n",
+    /* This runs from the BRK exception handler: IRQs are masked and
+     * preemption is disabled, so a synchronous console write blocks the
+     * CPU with interrupts off.  An unthrottled pr_info per denial turns a
+     * retrying process into a printk storm / hard lockup. */
+    pr_info_ratelimited("BlockDeviceGuardian (BDG): denied block open dev=%x major=%u comm=%s\n",
             (unsigned int)dev, major, current->comm);
     regs->regs[0] = (unsigned long)-EPERM;
     regs->pc = regs->regs[30];
@@ -236,8 +248,14 @@ static int bg_delete_module_pre(struct kprobe *p, struct pt_regs *regs)
     uname = (const char __user *)sysregs->regs[0];
     if (!uname)
         return 0;
-    if (strncpy_from_user(name, uname, sizeof(name) - 1) <= 0)
+    /* This handler runs from the BRK exception with IRQs masked and
+     * preemption disabled.  A faulting user access would take mmap_lock
+     * and sleep in atomic context ("scheduling while atomic"), which can
+     * deadlock the CPU.  copy_from_user_nofault() neither sleeps nor
+     * oopses on a bad pointer; it just reports -EFAULT. */
+    if (copy_from_user_nofault(name, uname, sizeof(name) - 1))
         return 0;
+    name[sizeof(name) - 1] = '\0';
     if (strncmp(name, BG_NAME, sizeof(BG_NAME) - 1))
         return 0;
     if (bg_unload_authorized)
@@ -391,7 +409,7 @@ static ssize_t bg_proc_read(struct file *file, char __user *buf, size_t count,
     int len;
 
     len = snprintf(tmp, sizeof(tmp),
-                   "BlockDeviceGuardian (BDG) 0.9.0-beta: enabled=%d armed=%d mode=%s dry_run=%d strict_read=%d protect_all=%d grace=%d left=%lld protect=%d system_dev=%u rmmod_locked=%d unload_authorized=%d denied=%ld other_allowed=%ld system_allowed=%ld read_allowed=%ld boot_allowed=%ld would_deny=%ld hook=blkdev_get_by_dev\n",
+                   "BlockDeviceGuardian (BDG) 0.9.1: enabled=%d armed=%d mode=%s dry_run=%d strict_read=%d protect_all=%d grace=%d left=%lld protect=%d system_dev=%u rmmod_locked=%d unload_authorized=%d denied=%ld other_allowed=%ld system_allowed=%ld read_allowed=%ld boot_allowed=%ld would_deny=%ld hook=blkdev_get_by_dev\n",
                    1, bg_armed ? 1 : 0,
                    bg_mode == 1 ? "system(exe-whitelist)" : "strict(exe-whitelist)",
                    bg_dry_run ? 1 : 0, bg_strict_read ? 1 : 0, bg_protect_all ? 1 : 0,
@@ -406,6 +424,10 @@ static ssize_t bg_proc_read(struct file *file, char __user *buf, size_t count,
                    atomic_long_read(&bg_would_deny));
     if (len < 0)
         return -EINVAL;
+    /* snprintf() returns the untruncated length; simple_read_from_buffer()
+     * would otherwise copy past the end of this stack buffer. */
+    if (len >= sizeof(tmp))
+        len = sizeof(tmp) - 1;
     return simple_read_from_buffer(buf, count, ppos, tmp, len);
 }
 

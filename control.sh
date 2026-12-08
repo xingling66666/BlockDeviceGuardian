@@ -107,14 +107,17 @@ do_load() {
         return 1
     fi
     PROTECT_DEVS=""
-    SYSTEM_DEV=""
+    # system_dev is needed by the kernel whitelist in BOTH modes: it is how
+    # init/vold/ueventd/fsck are recognised.  Without it only PID 1 matches,
+    # and a denied vold open is enough to wedge the storage stack.
+    SYSTEM_DEV=$(system_dev)
     if [ "$PROTECT_ALL" = "1" ]; then
-        # 0.9.0-beta: protect every block device except loop devices.  Do not
-        # depend on a curated partition list or on system_dev.
-        :
+        # 0.9.1: protect every block device except loop devices.  No
+        # curated partition list is used, but system_dev is still passed for
+        # the init/vold/fsck whitelist.
+        [ -n "$SYSTEM_DEV" ] || echo "warning: cannot determine system_dev; only PID 1 will be whitelisted"
     else
         PROTECT_DEVS=$(collect_protect)
-        SYSTEM_DEV=$(system_dev)
         if [ -z "$SYSTEM_DEV" ] || [ "$SYSTEM_DEV" = 0 ]; then
             echo "BlockDeviceGuardian (BDG): cannot determine system_dev; refusing to load (would risk boot)"
             return 1

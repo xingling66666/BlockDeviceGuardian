@@ -2,16 +2,18 @@
 
 KernelSU / Magisk 模块，加载独立 LKM，不修改 boot 分区，不依赖 KPM / KernelPatch。
 
-## 0.9.0-beta 工作方式
+## 0.9.1 工作方式
 
 - **不在开机阶段加载。** `post-fs-data.sh` 只清理旧版 `/data/adb/post-fs-data.d/Aa0.sh` 和旧版 `service.sh` 启动器，不会 insmod。
 - 由 `boot-completed.sh` 在开机完成后直接执行 `control.sh load` 并 `arm`。不再检测 Launcher，不依赖 `dumpsys`，也没有固定 `sleep N` 启动延时。
 - 旧的 `service.sh` 不再打包；升级时 `post-fs-data.sh` 会删除残留在模块目录里的旧文件，避免它继续等待桌面。
-- 加载后保护**除 loop 设备以外的所有块设备**：任何用户进程打开非 loop 块设备（读或写）都返回 `EPERM`（errno=1）。loop 设备、字符设备、普通文件不拦。
+- 加载后保护**除 loop 设备以外的所有块设备**，默认只拦**写**打开：任何用户进程以写方式打开非 loop 块设备都返回 `EPERM`（errno=1）；读打开放行，除非显式设置 `STRICT_READ=1`。loop 设备、字符设备、普通文件不拦。
+- 系统进程白名单（`init`/`vold`/`vold_prepare_subdirs`/`ueventd`/`fsck`/`fsck.f2fs`/`e2fsck`）在**两种模式下都生效**：命中白名单的进程可以读写受保护设备，避免 vold/fsck 被拒绝后把存储栈卡死。`PROTECT_ALL=1` 时 `control.sh` 仍然会计算并传入 `system_dev`。
 - 内核线程（`current->mm == NULL`）不拦，避免内核自己的块 I/O 被误伤。
+- 拒绝日志使用 `pr_info_ratelimited` 限流：拒绝路径跑在 BRK 异常处理里（关中断、禁抢占），无限流的 `printk` 会把一次拒绝放大成硬卡死。
 - 模块加载后持有自身引用，普通 `rmmod` 返回 `EPERM`；只有 `control.sh unload <key>` 输入正确密钥才允许卸载。
 
-这意味着加载后 `dd`、`mount`、`blkid`、OTA、USB 存储挂载等直接访问块设备的操作都会被拒绝，这是“保护所有块设备”的预期代价。由于模块在开机完成后才加载，正常开机流程不受影响。
+这意味着加载后 `dd`、`mount`、`blkid`、OTA、USB 存储挂载等**写**访问块设备的操作都会被拒绝，这是“保护所有块设备”的预期代价；只读访问（`blkid` 探测、`vold` 校验、`fsck` 检查）默认放行，因此正常开机流程和存储服务不受影响。由于模块在开机完成后才加载，开机阶段本身也不会被波及。
 
 ## 安装 / 检查
 
@@ -36,10 +38,11 @@ STRICT_READ=0
 PROTECT_ALL=1
 ```
 
-- `PROTECT_ALL=1`：保护所有块设备（loop 除外），`protect.list` 不参与。
-- `PROTECT_ALL=0`：退回旧版 `protect.list` 名单模式；此时才需要 `system_dev` 和系统进程读白名单。
+- `PROTECT_ALL=1`：保护所有块设备（loop 除外），`protect.list` 不参与；`system_dev` 仍会计算，用于系统进程白名单。
+- `PROTECT_ALL=0`：退回旧版 `protect.list` 名单模式；此时 `system_dev` 取不到会拒绝加载（避免无白名单地拦设备）。
+- `STRICT_READ=1`：连**读**也要过白名单；非系统进程读受保护设备同样返回 `EPERM`。默认 `0`，只有在自己机型上验证过再开，否则可能卡住 vold/fsck。
 - `DRY_RUN=1`：只记录 `would_deny`，不实际拒绝，便于观察。
-- `GRACE=N`：模块加载后额外放行 N 秒（默认 0，不建议在 0.9.0-beta 使用）。
+- `GRACE=N`：模块加载后额外放行 N 秒（默认 0，不建议在 0.9.1 使用）。
 
 修改 `config.conf` 后需要卸载再加载，或重启让 `boot-completed.sh` 重新读取。现在 `control.sh load` / `reload` 会直接加载并 arm，`unload` 后再 `load` 不需要额外执行 `arm`。
 
@@ -92,14 +95,21 @@ KDIR=/opt/ddk/kdir/android14-6.1 KMI=android14-6.1 ./build-ko-ddK.sh
 
 `build-ko.sh` 用 `/opt/ddk/kdir/android14-6.1` 构建当前 KMI 的 KO；不同 KMI 需要分别构建并在 `kmi/` 下提供对应文件名。
 
-当前 `kmi/` 内包含：
-- `blockguardian-android14-6.1-arm64.ko`：通用 android14-6.1 构建
-- `blockguardian-6.1.138-android14-11-g0c3d559bcd85-ab14529422-android14-6.1-arm64.ko`
-- `blockguardian-6.1.157-android14-11-g78a0a76cd7b7-ab15497637-android14-6.1-arm64.ko`（2026-12-07 OTA 后内核）
+**`kmi/` 目录不提交预编译产物。** KO 必须用与目标设备同款的 GKI 内核头文件编译：内核模块里的 `struct module` 布局必须和设备内核逐字节一致（android14-6.1 GKI 上是 1088 字节），用 vanilla 内核源码编出来的模块即使 vermagic 相同，加载时也会越界写坏内存。因此 KO 一律由 CI 的 DDK 容器产出。
+
+发布流程：
+
+```sh
+git tag v0.9.1
+git push origin main --tags
+```
+
+CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDeviceGuardian-0.9.1.zip` 并发到 Releases。刷机只装 Release 里的 zip，不要用仓库工作区里的产物。
 
 ## 版本
 
 - 0.9.0-beta：全块设备保护、EPERM、boot-completed 加载、无 Launcher 检测、无固定 sleep、移除旧 Aa0/service.sh。
+- 0.9.1：修复加载后卡死/强制重启。`protect_all=1` 不再短路掉读放行和系统进程白名单（原实现把这两道闸门变成死代码，vold/fsck 被拒后连锁卡住存储栈）；拒绝日志改为限流；`bg_exe_allowed()` 用 RCU 读 `mm->exe_file`；`__arm64_sys_delete_module` 钩子在原子上下文里改用不触发缺页的用户拷贝；`/proc` 读取修正 `snprintf` 截断长度。
 
 ## License
 
