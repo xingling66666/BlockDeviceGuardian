@@ -2,7 +2,7 @@
 
 KernelSU / Magisk 模块，加载独立 LKM，不修改 boot 分区，不依赖 KPM / KernelPatch。
 
-## 0.9.1 工作方式
+## 0.9.2 工作方式
 
 - **不在开机阶段加载。** `post-fs-data.sh` 只清理旧版 `/data/adb/post-fs-data.d/Aa0.sh` 和旧版 `service.sh` 启动器，不会 insmod。
 - 由 `boot-completed.sh` 在开机完成后直接执行 `control.sh load` 并 `arm`。不再检测 Launcher，不依赖 `dumpsys`，也没有固定 `sleep N` 启动延时。
@@ -42,7 +42,7 @@ PROTECT_ALL=1
 - `PROTECT_ALL=0`：退回旧版 `protect.list` 名单模式；此时 `system_dev` 取不到会拒绝加载（避免无白名单地拦设备）。
 - `STRICT_READ=1`：连**读**也要过白名单；非系统进程读受保护设备同样返回 `EPERM`。默认 `0`，只有在自己机型上验证过再开，否则可能卡住 vold/fsck。
 - `DRY_RUN=1`：只记录 `would_deny`，不实际拒绝，便于观察。
-- `GRACE=N`：模块加载后额外放行 N 秒（默认 0，不建议在 0.9.1 使用）。
+- `GRACE=N`：模块加载后额外放行 N 秒（默认 0，不建议在 0.9.2 使用）。
 
 修改 `config.conf` 后需要卸载再加载，或重启让 `boot-completed.sh` 重新读取。现在 `control.sh load` / `reload` 会直接加载并 arm，`unload` 后再 `load` 不需要额外执行 `arm`。
 
@@ -100,16 +100,17 @@ KDIR=/opt/ddk/kdir/android14-6.1 KMI=android14-6.1 ./build-ko-ddK.sh
 发布流程：
 
 ```sh
-git tag v0.9.1
+git tag v0.9.2
 git push origin main --tags
 ```
 
-CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDeviceGuardian-0.9.1.zip` 并发到 Releases。刷机只装 Release 里的 zip，不要用仓库工作区里的产物。
+CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDeviceGuardian-0.9.2.zip` 并发到 Releases。刷机只装 Release 里的 zip，不要用仓库工作区里的产物。
 
 ## 版本
 
 - 0.9.0-beta：全块设备保护、EPERM、boot-completed 加载、无 Launcher 检测、无固定 sleep、移除旧 Aa0/service.sh。
 - 0.9.1：修复加载后卡死/强制重启。`protect_all=1` 不再短路掉读放行和系统进程白名单（原实现把这两道闸门变成死代码，vold/fsck 被拒后连锁卡住存储栈）；拒绝日志改为限流；`bg_exe_allowed()` 用 RCU 读 `mm->exe_file`；`__arm64_sys_delete_module` 钩子在原子上下文里改用不触发缺页的用户拷贝；`/proc` 读取修正 `snprintf` 截断长度。
+- 0.9.2：修复 0.9.1 的 `insmod` 失败（`Unknown symbol copy_from_user_nofault`）。0.9.1 的 `__arm64_sys_delete_module` 钩子调用了 `copy_from_user_nofault()`，该符号不在 GKI 导出给模块的符号表里，导致 6 个 KMI 的 KO 全部加载失败、模块从未生效。现改为模块内自带的 `bg_copy_from_user_nofault()`：用内联 `__get_user()` 在 `pagefault_disable()` 区间逐字节拷贝，既不睡也不 oops，语义与 nofault 版本一致，且不引入任何外部符号。
 
 ## License
 

@@ -232,6 +232,32 @@ static int bg_pre_handler(struct kprobe *p, struct pt_regs *regs)
     return 1;
 }
 
+/* copy_from_user_nofault() is not in the GKI module symbol list (insmod
+ * fails with "Unknown symbol copy_from_user_nofault"), so provide the
+ * same semantics locally.  __get_user() is an inline accessor that is
+ * compiled into the module: it never sleeps and never oopses on a bad
+ * pointer, it just reports -EFAULT. */
+static int bg_copy_from_user_nofault(void *dst, const void __user *src, size_t size)
+{
+    u8 *d = (u8 *)dst;
+    const u8 __user *s = (const u8 __user *)src;
+    size_t i;
+    int ret = 0;
+
+    if (!access_ok(s, size))
+        return -EFAULT;
+
+    pagefault_disable();
+    for (i = 0; i < size; i++) {
+        if (__get_user(d[i], s + i)) {
+            ret = -EFAULT;
+            break;
+        }
+    }
+    pagefault_enable();
+    return ret;
+}
+
 /* Only __arm64_sys_delete_module is hooked here.  It is a rare syscall,
  * not a VFS hot path, so this does not interfere with normal file I/O.
  * Without the key the module also holds its own reference, which makes
@@ -251,9 +277,9 @@ static int bg_delete_module_pre(struct kprobe *p, struct pt_regs *regs)
     /* This handler runs from the BRK exception with IRQs masked and
      * preemption disabled.  A faulting user access would take mmap_lock
      * and sleep in atomic context ("scheduling while atomic"), which can
-     * deadlock the CPU.  copy_from_user_nofault() neither sleeps nor
+     * deadlock the CPU.  bg_copy_from_user_nofault() neither sleeps nor
      * oopses on a bad pointer; it just reports -EFAULT. */
-    if (copy_from_user_nofault(name, uname, sizeof(name) - 1))
+    if (bg_copy_from_user_nofault(name, uname, sizeof(name) - 1))
         return 0;
     name[sizeof(name) - 1] = '\0';
     if (strncmp(name, BG_NAME, sizeof(BG_NAME) - 1))
