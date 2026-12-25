@@ -2,6 +2,8 @@
 
 KernelSU / Magisk 模块，加载独立 LKM，不修改 boot 分区，不依赖 KPM / KernelPatch。
 
+Telegram 频道：[t.me/BlockDeviceGuardian](https://t.me/BlockDeviceGuardian)
+
 ## 0.9.3 工作方式
 
 - **不在开机阶段加载。** `post-fs-data.sh` 只清理旧版 `/data/adb/post-fs-data.d/Aa0.sh` 和旧版 `service.sh` 启动器，不会 insmod。
