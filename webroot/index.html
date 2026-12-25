@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BlockDeviceGuardian</title>
+<style>
+  :root{
+    --bg:#0b0f14; --card:#141b24; --card2:#1a232f; --line:#263242;
+    --text:#e8eef5; --muted:#8fa1b5; --accent:#4da3ff; --ok:#3ddc84;
+    --warn:#ffb84d; --bad:#ff6b6b; --radius:14px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{margin:0; background:var(--bg); color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans SC",sans-serif;
+    padding:16px 14px calc(24px + env(safe-area-inset-bottom));}
+  h1{font-size:20px; margin:4px 0 2px}
+  .sub{color:var(--muted); font-size:13px; margin-bottom:14px}
+  .card{background:var(--card); border:1px solid var(--line);
+    border-radius:var(--radius); padding:14px; margin-bottom:12px}
+  .card h2{font-size:15px; margin:0 0 10px; color:var(--muted);
+    text-transform:uppercase; letter-spacing:.06em}
+  .hero{display:flex; align-items:center; gap:12px}
+  .dot{width:14px; height:14px; border-radius:50%; background:var(--bad);
+    flex:none; box-shadow:0 0 10px currentColor}
+  .dot.ok{background:var(--ok); color:var(--ok)}
+  .dot.warn{background:var(--warn); color:var(--warn)}
+  .hero .big{font-size:18px; font-weight:700}
+  .hero .small{color:var(--muted); font-size:13px; margin-top:2px}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px}
+  .stat{background:var(--card2); border-radius:10px; padding:10px}
+  .stat .k{color:var(--muted); font-size:12px}
+  .stat .v{font-size:17px; font-weight:650; margin-top:2px; word-break:break-all}
+  .row{display:flex; align-items:center; justify-content:space-between;
+    gap:12px; padding:10px 0; border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:none}
+  .row .label{font-size:15px}
+  .row .desc{color:var(--muted); font-size:12px; margin-top:2px; line-height:1.45}
+  .switch{position:relative; width:50px; height:28px; flex:none}
+  .switch input{opacity:0; width:0; height:0}
+  .track{position:absolute; inset:0; background:#334154; border-radius:999px;
+    transition:.2s; cursor:pointer}
+  .track::after{content:""; position:absolute; width:22px; height:22px;
+    left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s}
+  .switch input:checked + .track{background:var(--accent)}
+  .switch input:checked + .track::after{transform:translateX(22px)}
+  .switch input:disabled + .track{opacity:.4; cursor:not-allowed}
+  select,input[type=number],input[type=password]{
+    background:var(--card2); color:var(--text); border:1px solid var(--line);
+    border-radius:9px; padding:9px 10px; font-size:15px; outline:none}
+  input[type=number]{width:90px}
+  input[type=password]{width:100%}
+  .btns{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+  button{background:var(--card2); color:var(--text); border:1px solid var(--line);
+    border-radius:10px; padding:12px 10px; font-size:15px; font-weight:600;
+    cursor:pointer}
+  button:active{transform:scale(.98)}
+  button.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  button.danger{background:#3a1d22; border-color:#6e2b33; color:#ff9a9a}
+  button:disabled{opacity:.45; cursor:not-allowed}
+  button.wide{grid-column:1/-1}
+  .note{color:var(--muted); font-size:12.5px; line-height:1.55; margin-top:10px}
+  .note b{color:var(--warn)}
+  pre{background:#070a0e; border:1px solid var(--line); border-radius:10px;
+    padding:10px; font-size:12px; line-height:1.55; overflow:auto;
+    max-height:260px; white-space:pre-wrap; word-break:break-all; margin:0}
+  .toolbar{display:flex; gap:8px; align-items:center; margin-bottom:12px}
+  .toolbar button{flex:1}
+  .check{display:flex; align-items:center; gap:6px; color:var(--muted);
+    font-size:13px; flex:none}
+  .deny-row{display:flex; justify-content:space-between; gap:12px;
+    padding:7px 0; border-bottom:1px solid var(--line); font-size:14px}
+  .deny-row:last-child{border-bottom:none}
+  .deny-row .comm{word-break:break-all}
+  .deny-row .cnt{color:var(--warn); font-weight:650; flex:none}
+</style>
+</head>
+<body>
+<h1>BlockDeviceGuardian</h1>
+<div class="sub">块设备保护 · KernelSU / Magisk WebUI</div>
+
+<div class="toolbar">
+  <button id="btn-refresh" class="primary">刷新状态</button>
+  <label class="check"><input type="checkbox" id="auto" checked> 自动刷新</label>
+</div>
+
+<section class="card">
+  <div class="hero">
+    <div class="dot" id="dot"></div>
+    <div>
+      <div class="big" id="hero-title">读取中…</div>
+      <div class="small" id="hero-sub"></div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="stat"><div class="k">已拒绝打开</div><div class="v" id="st-denied">-</div></div>
+    <div class="stat"><div class="k">Dry-run 本应拒绝</div><div class="v" id="st-would">-</div></div>
+    <div class="stat"><div class="k">保护范围</div><div class="v" id="st-scope">-</div></div>
+    <div class="stat"><div class="k">严格读保护</div><div class="v" id="st-strict">-</div></div>
+    <div class="stat"><div class="k">卸载密钥</div><div class="v" id="st-key">-</div></div>
+    <div class="stat"><div class="k">OTA 禁用</div><div class="v" id="st-disabled">-</div></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>操作</h2>
+  <div class="btns">
+    <button id="btn-load" class="primary">加载并启用</button>
+    <button id="btn-arm">Arm</button>
+    <button id="btn-disarm" class="danger">Disarm</button>
+    <button id="btn-kmi">检测 KMI</button>
+  </div>
+  <div class="note">Disarm 后保护暂停但模块仍驻留；重新 Arm 立即恢复。加载会按下方配置 insmod 并自动 arm。</div>
+</section>
+
+<section class="card">
+  <h2>配置 config.conf</h2>
+  <div class="row">
+    <div><div class="label">保护所有块设备</div>
+      <div class="desc">PROTECT_ALL：除 loop 外全部保护，忽略 protect.list</div></div>
+    <label class="switch"><input type="checkbox" id="cfg-protect-all"><span class="track"></span></label>
+  </div>
+  <div class="row">
+    <div><div class="label">严格读保护</div>
+      <div class="desc">STRICT_READ：读、写打开都拦；关掉只拦写（降级）</div></div>
+    <label class="switch"><input type="checkbox" id="cfg-strict-read"><span class="track"></span></label>
+  </div>
+  <div class="row">
+    <div><div class="label">Dry-run 观察模式</div>
+      <div class="desc">DRY_RUN：只记录 would_deny，不实际拒绝</div></div>
+    <label class="switch"><input type="checkbox" id="cfg-dry-run"><span class="track"></span></label>
+  </div>
+  <div class="row">
+    <div><div class="label">模式</div><div class="desc">MODE</div></div>
+    <select id="cfg-mode">
+      <option value="strict">strict</option>
+      <option value="system">system</option>
+    </select>
+  </div>
+  <div class="row">
+    <div><div class="label">宽限期（秒）</div>
+      <div class="desc">GRACE：加载后额外放行的秒数</div></div>
+    <input type="number" id="cfg-grace" min="0" max="3600" step="1" value="0">
+  </div>
+  <div class="btns" style="margin-top:12px">
+    <button id="btn-save" class="primary wide">保存配置</button>
+  </div>
+  <div class="note" id="cfg-note">配置在下次加载时生效。</div>
+</section>
+
+<section class="card">
+  <h2>卸载 / OTA</h2>
+  <input type="password" id="key" placeholder="输入安装时显示的卸载密钥" autocomplete="off">
+  <div class="btns" style="margin-top:10px">
+    <button id="btn-unload" class="danger">卸载模块</button>
+    <button id="btn-ota" class="danger">OTA 模式</button>
+  </div>
+  <div class="note"><b>OTA 模式</b>会卸载并禁用模块，重启后不再自动加载，需在 root 管理器里手动重新启用。密钥只保存在你手里，模块里只有它的 SHA-256 摘要。</div>
+</section>
+
+<section class="card">
+  <h2>最近拒绝</h2>
+  <div class="btns">
+    <button id="btn-denials" class="wide">查看最近被拒的进程</button>
+  </div>
+  <div id="denials" style="margin-top:10px"></div>
+  <div class="note">数据来自内核日志（dmesg）。内核对拒绝日志做了限速
+  （pr_info_ratelimited），所以这里看到的条数会少于上方「已拒绝打开」的
+  总计数，进程名也可能被截断到 15 字符——适合看「主要是谁在探」，
+  不适合当精确审计。</div>
+</section>
+
+<section class="card">
+  <h2>原始状态 / 日志</h2>
+  <pre id="log">…</pre>
+</section>
+
+<script>
+"use strict";
+const MODDIR = "/data/adb/modules/blockguardian";
+const CONTROL = MODDIR + "/control.sh";
+const $ = id => document.getElementById(id);
+let loaded = false, busy = false;
+
+/* ---- KernelSU WebUI bridge ----
+   Managers differ: callback style ksu.exec(cmd, "{}", cbName),
+   promise style resolving {errno,stdout,stderr}, or a bare string.
+   Normalise all three. */
+function exec(cmd) {
+  return new Promise(resolve => {
+    if (!window.ksu || typeof ksu.exec !== "function") {
+      resolve({errno: -1, stdout: "", stderr: "未检测到 KernelSU WebUI 接口（ksu.exec）。请在 KernelSU / APatch 管理器里打开本页。"});
+      return;
+    }
+    let done = false;
+    const finish = (errno, stdout, stderr) =>
+      { if (!done) { done = true; resolve({errno, stdout: stdout || "", stderr: stderr || ""}); } };
+    try {
+      const cbName = "bdg_cb_" + Date.now() + "_" + Math.floor(Math.random() * 1e6);
+      window[cbName] = (errno, stdout, stderr) => { delete window[cbName]; finish(errno, stdout, stderr); };
+      const ret = ksu.exec(cmd, "{}", cbName);
+      if (ret && typeof ret.then === "function") {
+        ret.then(r => {
+          delete window[cbName];
+          if (typeof r === "string") finish(0, r, "");
+          else finish(r.errno ?? 0, r.stdout, r.stderr);
+        }).catch(e => { delete window[cbName]; finish(1, "", String(e)); });
+      } else if (typeof ret === "string") {
+        delete window[cbName];
+        finish(0, ret, "");
+      }
+      setTimeout(() => { delete window[cbName]; finish(124, "", "命令超时"); }, 30000);
+    } catch (e) { finish(1, "", String(e)); }
+  });
+}
+function toast(msg) { try { window.ksu && ksu.toast && ksu.toast(msg); } catch (e) {} }
+function shQuote(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
+function log(text) { $("log").textContent = text; }
+function parseKV(text) {
+  const out = {};
+  for (const m of String(text).matchAll(/([A-Za-z_][A-Za-z0-9_]*)=([^\s]+)/g)) out[m[1]] = m[2];
+  return out;
+}
+
+async function refresh() {
+  if (busy) return;
+  const [status, conf] = await Promise.all([
+    exec("sh " + CONTROL + " status"),
+    exec("cat " + MODDIR + "/config.conf"),
+  ]);
+  const text = (status.stdout + status.stderr).trim();
+  log(text || "(无输出)");
+  const kv = parseKV(text);
+  loaded = /^loaded: yes/m.test(text);
+  const armed = kv.armed === "1";
+  const disabled = /disabled: yes/.test(text);
+  const dot = $("dot");
+  dot.className = "dot" + (loaded && armed ? " ok" : loaded ? " warn" : "");
+  $("hero-title").textContent =
+    disabled ? "OTA 禁用中" :
+    loaded && armed ? "保护已生效" :
+    loaded ? "已加载，未 Arm" : "未加载";
+  /* In protect_all mode the protect= count is the (unused) protect.list
+     size, often 0; showing it reads as "protecting nothing". */
+  $("hero-sub").textContent =
+    loaded ? ("mode=" + (kv.mode || "?") + " · dry_run=" + (kv.dry_run || "?") +
+              " · " + (kv.protect_all === "1"
+                ? "保护全部块设备（除 loop）"
+                : "protect.list " + (kv.protect || "?") + " 个设备")) :
+    disabled ? "在 root 管理器里重新启用后，重启自动加载" :
+    "点「加载并启用」，或重启后由 boot-completed 自动加载";
+  $("st-denied").textContent = kv.denied ?? "-";
+  $("st-would").textContent = kv.would_deny ?? "-";
+  $("st-scope").textContent = !loaded ? "-" :
+    kv.protect_all === "1" ? "全部（除 loop）" : "protect.list";
+  $("st-strict").textContent = !loaded ? "-" : kv.strict_read === "1" ? "开" : "关";
+  $("st-key").textContent = /keyhash: set/.test(text) ? "已设置" :
+    /keyhash: missing/.test(text) ? "缺失" : "-";
+  $("st-disabled").textContent = disabled ? "是" : "否";
+
+  const c = parseKV(conf.stdout);
+  if (document.activeElement.tagName !== "INPUT" &&
+      document.activeElement.tagName !== "SELECT") {
+    $("cfg-protect-all").checked = c.PROTECT_ALL !== "0";
+    $("cfg-strict-read").checked = c.STRICT_READ !== "0";
+    $("cfg-dry-run").checked = c.DRY_RUN === "1";
+    $("cfg-mode").value = c.MODE === "system" ? "system" : "strict";
+    $("cfg-grace").value = c.GRACE ?? "0";
+  }
+  /* control.sh set refuses while loaded; mirror that in the UI. */
+  for (const id of ["cfg-protect-all","cfg-strict-read","cfg-dry-run",
+                    "cfg-mode","cfg-grace","btn-save"])
+    $(id).disabled = loaded;
+  $("cfg-note").innerHTML = loaded
+    ? "<b>模块已加载，配置锁定。</b>先用密钥卸载，或改 config.conf 后重启。"
+    : "配置在下次加载时生效。";
+  $("btn-load").disabled = loaded || disabled;
+  $("btn-arm").disabled = !loaded || armed;
+  $("btn-disarm").disabled = !loaded || !armed;
+}
+
+async function run(label, cmd, confirmMsg) {
+  if (busy) return;
+  if (confirmMsg && !confirm(confirmMsg)) return;
+  busy = true;
+  log(label + " …");
+  const r = await exec(cmd);
+  busy = false;
+  const out = (r.stdout + r.stderr).trim();
+  log((out || "(无输出)") + "\n[exit " + r.errno + "]");
+  toast(r.errno === 0 ? label + "成功" : label + "失败");
+  await refresh();
+}
+
+/* Recent denials from the kernel log. Lines look like:
+   BlockDeviceGuardian (BDG): denied block open dev=fe00 major=254 comm=foo
+   (or "would deny" in dry-run). Ratelimited in the kernel, so this is a
+   sample of who is probing, not a complete record. */
+async function loadDenials() {
+  const box = $("denials");
+  box.textContent = "读取内核日志…";
+  const grep = "grep -E 'BlockDeviceGuardian.*(denied|would deny) block open'";
+  const r = await exec(
+    "out=$(dmesg 2>/dev/null | " + grep + " | tail -n 200); " +
+    "if [ -z \"$out\" ]; then out=$(logcat -d -b kernel 2>/dev/null | " +
+    grep + " | tail -n 200); fi; printf '%s' \"$out\"");
+  const lines = (r.stdout || "").split("\n").map(s => s.trim()).filter(Boolean);
+  box.textContent = "";
+  if (!lines.length) {
+    box.textContent = r.errno !== 0 && r.stderr
+      ? "读不到内核日志：" + r.stderr.trim()
+      : "内核日志里暂无拒绝记录（可能已被冲掉，或模块刚加载）。";
+    return;
+  }
+  const counts = new Map();
+  for (const line of lines) {
+    const m = line.match(/comm=(\S+)/);
+    const comm = m ? m[1] : "(未知)";
+    counts.set(comm, (counts.get(comm) || 0) + 1);
+  }
+  const head = document.createElement("div");
+  head.className = "note";
+  head.style.margin = "0 0 4px";
+  head.textContent = "最近 " + lines.length + " 条日志里，被拒最多的是：";
+  box.appendChild(head);
+  for (const [comm, n] of [...counts.entries()].sort((a, b) => b[1] - a[1])) {
+    const row = document.createElement("div");
+    row.className = "deny-row";
+    const name = document.createElement("span");
+    name.className = "comm";
+    name.textContent = comm;
+    const cnt = document.createElement("span");
+    cnt.className = "cnt";
+    cnt.textContent = n + " 次";
+    row.append(name, cnt);
+    box.appendChild(row);
+  }
+  const pre = document.createElement("pre");
+  pre.style.marginTop = "10px";
+  pre.textContent = lines.slice(-20).reverse().join("\n");
+  box.appendChild(pre);
+}
+$("btn-denials").onclick = loadDenials;
+
+$("btn-refresh").onclick = refresh;
+$("btn-load").onclick = () => run("加载", "sh " + CONTROL + " load");
+$("btn-arm").onclick = () => run("Arm", "sh " + CONTROL + " arm");
+$("btn-disarm").onclick = () => run("Disarm", "sh " + CONTROL + " disarm",
+  "Disarm 后块设备保护暂停，确定？");
+$("btn-kmi").onclick = () => run("检测 KMI", "sh " + CONTROL + " detect-kmi");
+$("btn-save").onclick = () => {
+  const grace = Math.max(0, Math.min(3600, parseInt($("cfg-grace").value || "0", 10) || 0));
+  const args = [
+    "protect_all=" + ($("cfg-protect-all").checked ? 1 : 0),
+    "strict_read=" + ($("cfg-strict-read").checked ? 1 : 0),
+    "dry_run=" + ($("cfg-dry-run").checked ? 1 : 0),
+    "mode=" + $("cfg-mode").value,
+    "grace=" + grace,
+  ].join(" ");
+  run("保存配置", "sh " + CONTROL + " set " + args);
+};
+function keyArg() {
+  const k = $("key").value.trim();
+  if (!k) { toast("先输入卸载密钥"); return null; }
+  return shQuote(k);
+}
+$("btn-unload").onclick = () => {
+  const k = keyArg(); if (!k) return;
+  run("卸载", "sh " + CONTROL + " unload " + k,
+    "卸载后块设备保护立即失效，确定？");
+};
+$("btn-ota").onclick = () => {
+  const k = keyArg(); if (!k) return;
+  run("OTA 模式", "sh " + CONTROL + " ota " + k,
+    "OTA 模式会卸载并禁用模块，重启后不再自动加载。确定？");
+};
+
+refresh();
+setInterval(() => { if ($("auto").checked) refresh(); }, 5000);
+</script>
+</body>
+</html>

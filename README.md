@@ -26,6 +26,21 @@ su -c '/data/adb/modules/blockguardian/control.sh status'
 
 `armed=1`、`protect_all=1` 才表示保护已生效。状态里的 `denied` 是已拒绝的块设备打开次数。
 
+## WebUI
+
+模块带 KernelSU WebUI（`webroot/index.html`，单文件、无外部依赖），在
+KernelSU / APatch 管理器的模块页打开即可：
+
+- 实时状态：是否加载 / arm、已拒绝次数、dry-run 本应拒绝次数、保护范围、
+  严格读保护、卸载密钥是否设置、OTA 禁用状态，5 秒自动刷新；
+- 操作：加载并启用、Arm、Disarm、检测 KMI；
+- 配置：`PROTECT_ALL` / `STRICT_READ` / `DRY_RUN` / `MODE` / `GRACE`
+  开关式编辑，经 `control.sh set` 保存（模块已加载时锁定，与命令行一致）；
+- 卸载 / OTA：输入安装时显示的卸载密钥后执行，密钥不保存、不回显。
+
+Magisk 本体没有 WebUI 入口，可用 KSUWebUIStandalone / MMRL 打开同一页面，
+或继续用 `control.sh` 命令行。
+
 ## 配置
 
 默认 `config.conf`：
