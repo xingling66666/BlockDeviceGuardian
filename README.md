@@ -115,11 +115,11 @@ KDIR=/opt/ddk/kdir/android14-6.1 KMI=android14-6.1 ./build-ko-ddK.sh
 发布流程：
 
 ```sh
-git tag v0.9.3
+git tag 0.9.4
 git push origin main --tags
 ```
 
-CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDeviceGuardian-0.9.3.zip` 并发到 Releases。刷机只装 Release 里的 zip，不要用仓库工作区里的产物。
+CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDeviceGuardian-0.9.4.zip` 并发到 Releases。刷机只装 Release 里的 zip，不要用仓库工作区里的产物。
 
 ## 版本
 
@@ -127,6 +127,8 @@ CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDevi
 - 0.9.1：修复加载后卡死/强制重启。`protect_all=1` 不再短路掉读放行和系统进程白名单（原实现把这两道闸门变成死代码，vold/fsck 被拒后连锁卡住存储栈）；拒绝日志改为限流；`bg_exe_allowed()` 用 RCU 读 `mm->exe_file`；`__arm64_sys_delete_module` 钩子在原子上下文里改用不触发缺页的用户拷贝；`/proc` 读取修正 `snprintf` 截断长度。
 - 0.9.2：修复 0.9.1 的 `insmod` 失败（`Unknown symbol copy_from_user_nofault`）。0.9.1 的 `__arm64_sys_delete_module` 钩子调用了 `copy_from_user_nofault()`，该符号不在 GKI 导出给模块的符号表里，导致 6 个 KMI 的 KO 全部加载失败、模块从未生效。现改为模块内自带的 `bg_copy_from_user_nofault()`：用内联 `__get_user()` 在 `pagefault_disable()` 区间逐字节拷贝，既不睡也不 oops，语义与 nofault 版本一致，且不引入任何外部符号。
 - 0.9.3：把默认策略改回「任何打开都拦」。0.9.1 为了让卡死的机型能开机，把 `protect_all=1` 降级成只拦写、读放行，这个改动没有经过确认，属于越权改需求。0.9.3 起 `strict_read` 默认为 1：读、写打开一律 `EPERM`，只有 init/vold/ueventd/fsck 白名单放行；`STRICT_READ=0` 保留为显式降级开关。因为连读都拦，`PROTECT_ALL=1` 时 `system_dev` 取不到会直接拒绝加载。
+
+- 0.9.4：新增 KernelSU WebUI（状态查看、配置修改、Arm/Disarm、卸载/OTA、最近拒绝日志按进程聚合）；保护策略与 0.9.3 一致。
 
 ## License
 
