@@ -2,7 +2,7 @@
 
 KernelSU / Magisk 模块，加载独立 LKM，不修改 boot 分区，不依赖 KPM / KernelPatch。
 
-Telegram 频道：[t.me/BlockDeviceGuardian](https://t.me/BlockDeviceGuardian)
+Telegram频道：[点我进频道](https://t.me/BlockDeviceGuardian)
 
 ## 0.9.3 工作方式
 
