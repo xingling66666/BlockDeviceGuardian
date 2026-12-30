@@ -239,25 +239,26 @@ function refresh(manual = false) {
 }
 
 // Serialize mutations with pending reads so a late refresh cannot undo their UI state.
-async function run(button, label, args) {
+async function run(button, label, args, key = "") {
   await refreshTask;
   if (busy || button.disabled || button.hidden) return;
   busy = true;
   button.loading = true;
   updateControls();
   try {
+    if (key) args += " '" + key.replace(/'/g, "'\\''") + "'";
     const r = await exec(`${CONTROL} ${args}`);
-    const ok = r.errno === 0;
+    if (r.errno === 0 && button === $("btn-save")) dirty = false;
+    await readState();
+    // String-only bridges don't report exit codes. Verify the actual pause state.
+    const ok = r.errno === 0 && (button !== $("btn-disarm") || (state?.loaded && state.armed === "0"));
     // Don't display bridge errors that may include the command (and therefore the key).
-    const sensitive = button === $("btn-unload") || button === $("btn-ota");
-    const message = sensitive ? (ok ? `${label}成功` : `${label}失败，请检查密钥或模块状态。`) : output(r);
+    const message = key ? (ok ? `${label}成功` : `${label}失败，请检查密钥或模块状态。`) : output(r);
     $("result").hidden = false;
     $("result-title").textContent = label;
     $("output").textContent = `${message}\n[exit ${r.errno}]`;
     if (!ok || button === $("btn-kmi")) showInfo(ok ? label : `${label}失败`, message);
     else notify(`${label}成功`);
-    if (ok && button === $("btn-save")) dirty = false;
-    await readState();
   } finally {
     button.loading = false;
     busy = false;
@@ -292,18 +293,17 @@ $("btn-save").onclick = () => {
 function confirmAction(action, label, warning) {
   const dialog = $("confirm");
   const key = $("key");
-  const needsKey = action !== "disarm";
   dialog.headline = `${label}？`;
   $("warning").textContent = warning;
-  key.hidden = !needsKey;
+  key.value = "";
   $("proceed").textContent = label;
-  $("proceed").disabled = needsKey;
+  $("proceed").disabled = true;
   $("proceed").onclick = () => {
-    if (!dialog.open || (needsKey && !key.value.trim())) return;
-    const arg = needsKey ? " '" + key.value.trim().replace(/'/g, "'\\''") + "'" : "";
+    const value = key.value.trim();
+    if (!dialog.open || !value) return;
     key.value = "";
     dialog.open = false;
-    run($(`btn-${action}`), label, action + arg);
+    run($(`btn-${action}`), label, action, value);
   };
   dialog.open = true;
 }

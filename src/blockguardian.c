@@ -2,8 +2,8 @@
 /*
  * BlockDeviceGuardian (BDG) (standalone LKM)
  *
- * Deny userspace opens of configured block devices and prevent unloading
- * without the control key.  The boot-time module never touches the boot
+ * Deny userspace opens of configured block devices and require the control
+ * key to pause or unload.  The boot-time module never touches the boot
  * partition; it is loaded by the Magisk/KernelSU module.
  */
 
@@ -63,7 +63,7 @@ module_param_named(strict_read, bg_strict_read, bool, 0444);
 MODULE_PARM_DESC(strict_read, "1 (default) = deny EVERY open (read and write) of a protected block device unless the process is whitelisted; 0 = legacy write-only mode");
 MODULE_PARM_DESC(dry_run, "log would-deny but do not deny");
 module_param_named(keyhash, bg_keyhash, charp, 0400);
-MODULE_PARM_DESC(keyhash, "SHA-256 hex digest of the install-generated unload key");
+MODULE_PARM_DESC(keyhash, "SHA-256 hex digest of the install-generated control key");
 
 static struct kprobe bg_kp;
 static struct kprobe bg_kp_delete;
@@ -293,7 +293,7 @@ static int bg_delete_module_pre(struct kprobe *p, struct pt_regs *regs)
     return 1;
 }
 
-/* Minimal SHA-256 for the unload key.  The GKI kernel used by the target
+/* Minimal SHA-256 for the control key.  The GKI kernel used by the target
  * device does not export crypto/sha2 symbols to modules, so keep this
  * self-contained instead of depending on a non-exported symbol. */
 struct bg_sha256_ctx {
@@ -420,7 +420,7 @@ static bool bg_key_matches(const char *key)
     char hex[65];
     int i;
 
-    if (!bg_keyhash || strlen(bg_keyhash) != 64)
+    if (!*key || !bg_keyhash || strlen(bg_keyhash) != 64)
         return false;
     bg_sha256((const u8 *)key, strlen(key), hash);
     for (i = 0; i < 32; i++)
@@ -436,7 +436,7 @@ static ssize_t bg_proc_read(struct file *file, char __user *buf, size_t count,
     int len;
 
     len = snprintf(tmp, sizeof(tmp),
-                   "BlockDeviceGuardian (BDG) 0.9.3: enabled=%d armed=%d mode=%s dry_run=%d strict_read=%d protect_all=%d grace=%d left=%lld protect=%d system_dev=%u rmmod_locked=%d unload_authorized=%d denied=%ld other_allowed=%ld system_allowed=%ld read_allowed=%ld boot_allowed=%ld would_deny=%ld hook=blkdev_get_by_dev\n",
+                   "BlockDeviceGuardian (BDG) 0.9.7: enabled=%d armed=%d mode=%s dry_run=%d strict_read=%d protect_all=%d grace=%d left=%lld protect=%d system_dev=%u rmmod_locked=%d unload_authorized=%d denied=%ld other_allowed=%ld system_allowed=%ld read_allowed=%ld boot_allowed=%ld would_deny=%ld hook=blkdev_get_by_dev\n",
                    1, bg_armed ? 1 : 0,
                    bg_mode == 1 ? "system(exe-whitelist)" : "strict(exe-whitelist)",
                    bg_dry_run ? 1 : 0, bg_strict_read ? 1 : 0, bg_protect_all ? 1 : 0,
@@ -474,6 +474,8 @@ static ssize_t bg_proc_write(struct file *file, const char __user *buf,
         return -EFAULT;
     cmd[count] = '\0';
     n = strlen(cmd);
+    if (n != count)
+        return -EINVAL;
     while (n && (cmd[n - 1] == '\n' || cmd[n - 1] == '\r'))
         cmd[--n] = '\0';
 
@@ -483,12 +485,14 @@ static ssize_t bg_proc_write(struct file *file, const char __user *buf,
         bg_armed = true;
         return count;
     }
-    if (!strcmp(cmd, "disarm")) {
+    if (!strcmp(cmd, "disarm") || !strcmp(cmd, "off"))
+        return -EPERM;
+    if (!strncmp(cmd, "disarm ", 7)) {
+        if (!bg_key_matches(cmd + 7))
+            return -EPERM;
         bg_armed = false;
         return count;
     }
-    if (!strcmp(cmd, "off"))
-        return -EPERM;
     if (!strcmp(cmd, "reset")) {
         atomic_long_set(&bg_denied, 0);
         atomic_long_set(&bg_allowed_other, 0);

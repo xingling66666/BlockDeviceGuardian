@@ -94,7 +94,7 @@
               <div><dt><svg class="icon"><use href="#disk"/></svg>保护范围</dt><dd id="st-scope">—</dd></div>
               <div><dt><svg class="icon"><use href="#tune"/></svg>运行模式</dt><dd id="st-mode">—</dd></div>
               <div><dt><svg class="icon"><use href="#shield"/></svg>严格读保护</dt><dd id="st-strict">—</dd></div>
-              <div><dt><svg class="icon"><use href="#key-icon"/></svg>卸载密钥</dt><dd id="st-key">—</dd></div>
+              <div><dt><svg class="icon"><use href="#key-icon"/></svg>控制密钥</dt><dd id="st-key">—</dd></div>
               <div><dt><svg class="icon"><use href="#update"/></svg>OTA 模式</dt><dd id="st-disabled">—</dd></div>
             </dl>
           </mdui-card>
@@ -197,9 +197,9 @@
 
   <mdui-dialog id="confirm" close-on-esc close-on-overlay-click>
     <p id="warning"></p>
-    <mdui-text-field id="key" type="password" label="卸载密钥" variant="outlined" autocomplete="off" helper="请输入安装时显示的密钥，不会保存。" hidden></mdui-text-field>
+    <mdui-text-field id="key" type="password" label="控制密钥" variant="outlined" autocomplete="off" helper="请输入安装时显示的密钥，不会保存。"></mdui-text-field>
     <mdui-button id="cancel" slot="action" variant="text">取消</mdui-button>
-    <mdui-button id="proceed" slot="action" class="danger">确认</mdui-button>
+    <mdui-button id="proceed" slot="action" class="danger" disabled>确认</mdui-button>
   </mdui-dialog>
   <mdui-dialog id="info-dialog" close-on-esc close-on-overlay-click>
     <div id="info-body"></div>

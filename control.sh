@@ -127,7 +127,7 @@ do_load() {
             return 1
         fi
     fi
-    [ -n "$KEYHASH" ] || echo "warning: $MODDIR/key.sha256 missing; unload is locked"
+    [ -n "$KEYHASH" ] || echo "warning: $MODDIR/key.sha256 missing; disarm and unload are locked"
     load_insmod "$KO" mode="$MODE" grace="$GRACE" dry_run="$DRY_RUN" strict_read="$STRICT_READ" protect_all="$PROTECT_ALL" arm=0 protect="$PROTECT_DEVS" system_dev="${SYSTEM_DEV:-0}" keyhash="$KEYHASH"
     rc=$?
     if [ $rc -eq 0 ]; then
@@ -172,7 +172,24 @@ case "$1" in
         do_arm
         ;;
     disarm)
-        if is_loaded; then echo disarm > /proc/blockguardian && echo "BlockDeviceGuardian (BDG) disarmed"; else echo "BlockDeviceGuardian (BDG) not loaded"; fi
+        if ! is_loaded; then
+            echo "BlockDeviceGuardian (BDG) not loaded"
+            exit 1
+        fi
+        KEY="$2"
+        if [ $# -lt 2 ]; then
+            printf 'Disarm key: ' >&2
+            IFS= read -r KEY
+        fi
+        case "$KEY" in
+            *[![:space:]]*) ;;
+            *) echo "Disarm key required" >&2; exit 2 ;;
+        esac
+        printf 'disarm %s\n' "$KEY" > /proc/blockguardian || {
+            echo "BlockDeviceGuardian (BDG) disarm failed; check the key and module status" >&2
+            exit 1
+        }
+        echo "BlockDeviceGuardian (BDG) disarmed"
         ;;
     ota)
         KEY="$2"
@@ -275,7 +292,7 @@ case "$1" in
         echo "reloaded and armed"
         ;;
     *)
-        echo "usage: $0 {boot|boot-arm|load|arm|disarm|unload <key>|ota [key]|status|detect-kmi|set protect_all=0|1 mode=system|strict grace=SEC dry_run=0|1 strict_read=0|1|reload}"
+        echo "usage: $0 {boot|boot-arm|load|arm|disarm [key]|unload <key>|ota [key]|status|detect-kmi|set protect_all=0|1 mode=system|strict grace=SEC dry_run=0|1 strict_read=0|1|reload}"
         exit 2
         ;;
 esac

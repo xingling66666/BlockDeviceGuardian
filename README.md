@@ -4,7 +4,7 @@ KernelSU / Magisk 模块，加载独立 LKM，不修改 boot 分区，不依赖 
 
 Telegram频道：[点我进频道](https://t.me/BlockDeviceGuardian)
 
-## 0.9.3 工作方式
+## 工作方式
 
 - **不在开机阶段加载。** `post-fs-data.sh` 只清理旧版 `/data/adb/post-fs-data.d/Aa0.sh` 和旧版 `service.sh` 启动器，不会 insmod。
 - 由 `boot-completed.sh` 在开机完成后直接执行 `control.sh load` 并 `arm`。不再检测 Launcher，不依赖 `dumpsys`，也没有固定 `sleep N` 启动延时。
@@ -13,13 +13,13 @@ Telegram频道：[点我进频道](https://t.me/BlockDeviceGuardian)
 - 系统进程白名单（`init`/`vold`/`vold_prepare_subdirs`/`ueventd`/`fsck`/`fsck.f2fs`/`e2fsck`）是**唯一放行通道**：命中白名单的进程可以读写受保护设备，避免 vold/fsck 被拒绝后把存储栈卡死。因为现在连读也拦，`system_dev` 变成**必需项**：`PROTECT_ALL=1` 时取不到 `system_dev` 会拒绝加载，而不是带着残缺白名单上线。
 - 内核线程（`current->mm == NULL`）不拦，避免内核自己的块 I/O 被误伤。
 - 拒绝日志使用 `pr_info_ratelimited` 限流：拒绝路径跑在 BRK 异常处理里（关中断、禁抢占），无限流的 `printk` 会把一次拒绝放大成硬卡死。
-- 模块加载后持有自身引用，普通 `rmmod` 返回 `EPERM`；只有 `control.sh unload <key>` 输入正确密钥才允许卸载。
+- 模块加载后持有自身引用，普通 `rmmod` 返回 `EPERM`。暂停和卸载均由内核校验控制密钥；暂停不会解除卸载锁。
 
 这意味着加载后 `dd`、`mount`、`blkid`、OTA、USB 存储挂载等对块设备的打开都会被拒绝，读写都一样，这是“保护所有块设备、任何打开都不行”的预期代价。能正常工作的只有白名单里的 init/vold/ueventd/fsck。由于模块在开机完成后才加载，开机阶段本身也不会被波及。
 
 ## 安装 / 检查
 
-安装 zip 后重启。开机完成后模块才会加载，然后：
+安装或升级时请保存安装界面仅显示一次的新控制密钥，然后重启设备以加载新版内核模块。开机完成后检查：
 
 ```sh
 su -c 'cat /proc/blockguardian'
@@ -32,7 +32,7 @@ su -c '/data/adb/modules/blockguardian/control.sh status'
 
 在 KernelSU / APatch 管理器的模块页打开 WebUI。界面支持浅色、深色和跟随系统三种主题。
 
-- **概览**：查看保护状态、实际和模拟拦截次数、保护范围及密钥状态。可加载、暂停（Disarm）、恢复（Arm）和检测 KMI。默认每 5 秒刷新一次。
+- **概览**：查看保护状态、实际和模拟拦截次数、保护范围及密钥状态。暂停保护（Disarm）须输入与卸载相同的控制密钥；恢复保护（Arm）无需密钥。可加载模块和检测 KMI。默认每 5 秒刷新一次。
 - **配置**：编辑 `PROTECT_ALL`、`STRICT_READ`、`DRY_RUN`、`MODE` 和 `GRACE`，刷新不会覆盖未保存的修改。模块已加载时配置锁定。卸载和 OTA 操作需在确认框中输入密钥，界面不保存、不回显密钥。
 - **日志**：按进程汇总最近的实际和模拟拦截记录，查看原始状态及上一次操作结果。
 
@@ -40,6 +40,13 @@ su -c '/data/adb/modules/blockguardian/control.sh status'
 
 Magisk 本体没有 WebUI 入口，可用 KSUWebUIStandalone / MMRL 打开同一页面，
 或继续用 `control.sh` 命令行。
+
+```sh
+# 暂停：按提示输入控制密钥，也可用 disarm <key> 传入
+su -c '/data/adb/modules/blockguardian/control.sh disarm'
+# 恢复：无需密钥
+su -c '/data/adb/modules/blockguardian/control.sh arm'
+```
 
 ## 配置
 
@@ -132,6 +139,7 @@ CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDevi
 - 0.9.4：新增 KernelSU WebUI（状态查看、配置修改、Arm/Disarm、卸载/OTA、最近拒绝日志按进程聚合）；保护策略与 0.9.3 一致。
 - 0.9.5：新增远程更新（updateJson）。
 - 0.9.6：使用 MDUI 2 重做离线 WebUI，改进状态显示、配置编辑和拦截日志，统一发布版本信息。内核保护策略不变。
+- 0.9.7：修复无需密钥即可暂停保护的问题，内核统一校验暂停请求，恢复仍免密。
 
 ## License
 

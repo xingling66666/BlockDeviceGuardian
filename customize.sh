@@ -6,7 +6,7 @@ fi
 chmod -R 0755 "$MODPATH" 2>/dev/null
 [ -d "$MODPATH/kmi" ] && chmod 0644 "$MODPATH"/kmi/*.ko 2>/dev/null
 
-# The unload key exists only during installation: it is printed once here
+# The control key exists only during installation: it is printed once here
 # and only its SHA-256 digest is stored in the module directory.
 gen_unload_key() {
     _ts=$(date +%s%3N 2>/dev/null)
@@ -37,7 +37,7 @@ printf '%s\n' "$KEYHASH" > "$MODPATH/key.sha256"
 chmod 0600 "$MODPATH/key.sha256"
 ui_print " "
 ui_print "=============================================="
-ui_print " BlockDeviceGuardian (BDG) unload key (shown once):"
+ui_print " BlockDeviceGuardian (BDG) pause/unload key (shown once):"
 ui_print " $UNLOAD_KEY"
 ui_print " Save it now. It is not stored in the module."
 ui_print "=============================================="
