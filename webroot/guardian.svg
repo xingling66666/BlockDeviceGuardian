@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" fill="none">
+  <defs>
+    <linearGradient id="top" x2=".9" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#a6caff"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#739ef7"/><stop offset=".48" stop-color="#517ae0"/>
+      <stop offset=".56" stop-color="#345dcb"/><stop offset="1" stop-color="#233e9e"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".1" y1=".1" x2=".95" y2="1">
+      <stop stop-color="#fff"/><stop offset=".67" stop-color="#c2efff"/><stop offset="1" stop-color="#71b6ff"/>
+    </linearGradient>
+    <linearGradient id="glass" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#6dece4"/><stop offset=".5" stop-color="#34bccf"/><stop offset="1" stop-color="#147ac6"/>
+    </linearGradient>
+    <radialGradient id="shade"><stop stop-color="#10287e" stop-opacity=".6"/><stop offset="1" stop-color="#10287e" stop-opacity="0"/></radialGradient>
+    <g id="drive">
+      <path d="M45 78h148v18q0 6-8 10l-56 28q-10 5-20 0l-56-28q-8-4-8-10Z" fill="url(#edge)" stroke="#99bcff" stroke-width="1.5"/>
+      <path d="M53 70l56-28q10-5 20 0l56 28q16 8 0 16l-56 28q-10 5-20 0L53 86q-16-8 0-16Z" fill="url(#top)" stroke="#eaf4ff" stroke-width="2"/>
+      <path d="m60 98 16 8" stroke="#a2ffed" stroke-width="4.5" stroke-linecap="round"/>
+      <g fill="#e0efff" transform="skewY(26)"><circle cx="90" cy="69" r="2"/><circle cx="98" cy="69" r="2"/></g>
+    </g>
+    <path id="shield" d="M0-54C14-43 30-38 46-36v31C46 23 28 44 0 58-28 44-46 23-46-5v-31c16-2 32-7 46-18Z"/>
+    <path id="star" fill="#fff" d="M0-9Q1-1 9 0 1 1 0 9-1 1-9 0-1-1 0-9Z"/>
+  </defs>
+  <g stroke="#e2eeff" stroke-width="1">
+    <circle cx="135" cy="130" r="108" stroke-opacity=".16"/>
+    <circle cx="135" cy="130" r="94" stroke-opacity=".32" stroke-dasharray="1 7" stroke-linecap="round"/>
+    <ellipse cx="132" cy="135" rx="132" ry="47" transform="rotate(-30 132 135)" stroke-opacity=".38"/>
+  </g>
+  <ellipse cx="131" cy="199" rx="108" ry="34" fill="url(#shade)"/>
+  <use href="#drive" y="68"/>
+  <use href="#drive" y="34"/>
+  <use href="#drive"/>
+  <path d="m84 77 35-17 35 17-35 17Z" fill="#94baf6" stroke="#eaf8ff" stroke-width="2"/>
+  <path d="m108 76 11-5 11 5-11 6Z" fill="#c9e1ff"/>
+  <g transform="translate(169 151) rotate(9)">
+    <use href="#shield" transform="translate(-5 4)" fill="#164192" stroke="#93b6f9" stroke-width="2"/>
+    <use href="#shield" fill="url(#rim)" stroke="#fff" stroke-width="2.5"/>
+    <use href="#shield" fill="url(#glass)" transform="scale(.85)"/>
+    <path d="M0-46C12-37 25-32 39-31v26C39 19 24 37 0 49Z" fill="#185dbe" opacity=".25"/>
+    <path d="M-11-7a11 11 0 1 1 17 9l2 14H-8l2-14q-5-3-5-9" fill="#fff"/>
+  </g>
+  <use href="#star" x="39" y="58"/><use href="#star" x="206" y="56"/>
+  <use href="#star" transform="translate(75 207) scale(.7)"/>
+  <circle cx="178" cy="31" r="3" fill="#a3fff1"/>
+  <circle cx="30" cy="156" r="3" fill="#d5ebff"/>
+</svg>

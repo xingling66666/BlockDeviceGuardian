@@ -1,382 +1,209 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
+<!doctype html>
+<html lang="zh-CN" class="mdui-theme-auto">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>BlockDeviceGuardian</title>
-<style>
-  :root{
-    --bg:#0b0f14; --card:#141b24; --card2:#1a232f; --line:#263242;
-    --text:#e8eef5; --muted:#8fa1b5; --accent:#4da3ff; --ok:#3ddc84;
-    --warn:#ffb84d; --bad:#ff6b6b; --radius:14px;
-  }
-  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
-  body{margin:0; background:var(--bg); color:var(--text);
-    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans SC",sans-serif;
-    padding:16px 14px calc(24px + env(safe-area-inset-bottom));}
-  h1{font-size:20px; margin:4px 0 2px}
-  .sub{color:var(--muted); font-size:13px; margin-bottom:14px}
-  .card{background:var(--card); border:1px solid var(--line);
-    border-radius:var(--radius); padding:14px; margin-bottom:12px}
-  .card h2{font-size:15px; margin:0 0 10px; color:var(--muted);
-    text-transform:uppercase; letter-spacing:.06em}
-  .hero{display:flex; align-items:center; gap:12px}
-  .dot{width:14px; height:14px; border-radius:50%; background:var(--bad);
-    flex:none; box-shadow:0 0 10px currentColor}
-  .dot.ok{background:var(--ok); color:var(--ok)}
-  .dot.warn{background:var(--warn); color:var(--warn)}
-  .hero .big{font-size:18px; font-weight:700}
-  .hero .small{color:var(--muted); font-size:13px; margin-top:2px}
-  .grid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px}
-  .stat{background:var(--card2); border-radius:10px; padding:10px}
-  .stat .k{color:var(--muted); font-size:12px}
-  .stat .v{font-size:17px; font-weight:650; margin-top:2px; word-break:break-all}
-  .row{display:flex; align-items:center; justify-content:space-between;
-    gap:12px; padding:10px 0; border-bottom:1px solid var(--line)}
-  .row:last-child{border-bottom:none}
-  .row .label{font-size:15px}
-  .row .desc{color:var(--muted); font-size:12px; margin-top:2px; line-height:1.45}
-  .switch{position:relative; width:50px; height:28px; flex:none}
-  .switch input{opacity:0; width:0; height:0}
-  .track{position:absolute; inset:0; background:#334154; border-radius:999px;
-    transition:.2s; cursor:pointer}
-  .track::after{content:""; position:absolute; width:22px; height:22px;
-    left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s}
-  .switch input:checked + .track{background:var(--accent)}
-  .switch input:checked + .track::after{transform:translateX(22px)}
-  .switch input:disabled + .track{opacity:.4; cursor:not-allowed}
-  select,input[type=number],input[type=password]{
-    background:var(--card2); color:var(--text); border:1px solid var(--line);
-    border-radius:9px; padding:9px 10px; font-size:15px; outline:none}
-  input[type=number]{width:90px}
-  input[type=password]{width:100%}
-  .btns{display:grid; grid-template-columns:1fr 1fr; gap:8px}
-  button{background:var(--card2); color:var(--text); border:1px solid var(--line);
-    border-radius:10px; padding:12px 10px; font-size:15px; font-weight:600;
-    cursor:pointer}
-  button:active{transform:scale(.98)}
-  button.primary{background:var(--accent); border-color:var(--accent); color:#fff}
-  button.danger{background:#3a1d22; border-color:#6e2b33; color:#ff9a9a}
-  button:disabled{opacity:.45; cursor:not-allowed}
-  button.wide{grid-column:1/-1}
-  .note{color:var(--muted); font-size:12.5px; line-height:1.55; margin-top:10px}
-  .note b{color:var(--warn)}
-  pre{background:#070a0e; border:1px solid var(--line); border-radius:10px;
-    padding:10px; font-size:12px; line-height:1.55; overflow:auto;
-    max-height:260px; white-space:pre-wrap; word-break:break-all; margin:0}
-  .toolbar{display:flex; gap:8px; align-items:center; margin-bottom:12px}
-  .toolbar button{flex:1}
-  .check{display:flex; align-items:center; gap:6px; color:var(--muted);
-    font-size:13px; flex:none}
-  .deny-row{display:flex; justify-content:space-between; gap:12px;
-    padding:7px 0; border-bottom:1px solid var(--line); font-size:14px}
-  .deny-row:last-child{border-bottom:none}
-  .deny-row .comm{word-break:break-all}
-  .deny-row .cnt{color:var(--warn); font-weight:650; flex:none}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BlockDeviceGuardian</title>
+  <link rel="stylesheet" href="vendor/mdui/mdui.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/mdui/mdui.global.js"></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
-<h1>BlockDeviceGuardian</h1>
-<div class="sub">块设备保护 · KernelSU / Magisk WebUI</div>
+  <!-- Local SVGs keep the WebUI independent of icon fonts and network access. -->
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-1.6 6M20 5v6h-6"/></symbol>
+      <symbol id="theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15L19 12Z" fill="currentColor"/></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+      <symbol id="block" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></symbol>
+      <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="disk" viewBox="0 0 24 24"><rect x="2.5" y="12" width="19" height="8" rx="2.5"/><path d="m3 13 3-8q.6-1 2-1h8q1.4 0 2 1l3 8M6.5 16h.1m3.4 0h.1"/></symbol>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z"/><path d="m8.5 11.7 2.5 2.5 4.5-5"/></symbol>
+      <symbol id="key-icon" viewBox="0 0 24 24"><circle cx="8" cy="12" r="5"/><path d="M13 12h9m-2 0v4m-4-4v2.5"/></symbol>
+      <symbol id="update" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 6v8m-3-3 3 3 3-3m-4 7h2"/></symbol>
+      <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+      <symbol id="overview-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+      <symbol id="tune" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></symbol>
+      <symbol id="list" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8m-8 4h5"/></symbol>
+      <symbol id="chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
+      <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></symbol>
+      <symbol id="power" viewBox="0 0 24 24"><path d="M12 3v9M7.5 5.5a8.5 8.5 0 1 0 9 0"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    </defs>
+  </svg>
 
-<div class="toolbar">
-  <button id="btn-refresh" class="primary">刷新状态</button>
-  <label class="check"><input type="checkbox" id="auto" checked> 自动刷新</label>
-</div>
+  <header class="wrap app-bar">
+    <svg class="brand" viewBox="0 0 32 36" aria-hidden="true">
+      <path fill="currentColor" d="M16 1 30 6v10c0 8-6 14-14 19C8 30 2 24 2 16V6Z"/>
+      <path d="m8 12 8-3 8 3-8 3Zm0 5 8 3 8-3m-16 5 8 3 8-3" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2" fill="none"/>
+    </svg>
+    <h1>BlockDeviceGuardian</h1>
+    <mdui-dropdown placement="bottom-end">
+      <mdui-button-icon slot="trigger" aria-label="外观主题" title="外观主题"><svg class="icon"><use href="#theme"/></svg></mdui-button-icon>
+      <mdui-menu id="theme-menu" selects="single" value="auto">
+        <mdui-menu-item value="auto">跟随系统</mdui-menu-item>
+        <mdui-menu-item value="light">浅色</mdui-menu-item>
+        <mdui-menu-item value="dark">深色</mdui-menu-item>
+      </mdui-menu>
+    </mdui-dropdown>
+    <mdui-button-icon id="btn-refresh" aria-label="刷新状态" title="刷新状态"><svg class="icon"><use href="#refresh"/></svg></mdui-button-icon>
+  </header>
 
-<section class="card">
-  <div class="hero">
-    <div class="dot" id="dot"></div>
-    <div>
-      <div class="big" id="hero-title">读取中…</div>
-      <div class="small" id="hero-sub"></div>
-    </div>
-  </div>
-  <div class="grid">
-    <div class="stat"><div class="k">已拒绝打开</div><div class="v" id="st-denied">-</div></div>
-    <div class="stat"><div class="k">Dry-run 本应拒绝</div><div class="v" id="st-would">-</div></div>
-    <div class="stat"><div class="k">保护范围</div><div class="v" id="st-scope">-</div></div>
-    <div class="stat"><div class="k">严格读保护</div><div class="v" id="st-strict">-</div></div>
-    <div class="stat"><div class="k">卸载密钥</div><div class="v" id="st-key">-</div></div>
-    <div class="stat"><div class="k">OTA 禁用</div><div class="v" id="st-disabled">-</div></div>
-  </div>
-</section>
+  <main class="wrap">
+    <section id="overview" class="page" aria-label="概览">
+      <div class="stack">
+        <mdui-card variant="filled" class="hero" id="hero">
+          <img src="guardian.svg" alt="">
+          <div class="hero-text">
+            <div class="eyebrow">块设备保护</div>
+            <div role="status">
+              <h2 id="hero-title">读取中…</h2>
+              <p id="hero-sub">正在获取模块状态</p>
+            </div>
+            <div class="hero-actions">
+              <mdui-button id="btn-load" hidden><svg slot="icon" class="icon"><use href="#power"/></svg>加载并启用</mdui-button>
+              <mdui-button id="btn-arm" hidden><svg slot="icon" class="icon"><use href="#play"/></svg>恢复保护</mdui-button>
+              <mdui-button id="btn-disarm" hidden><svg slot="icon" class="icon"><use href="#pause"/></svg>暂停保护</mdui-button>
+              <mdui-button id="btn-retry" hidden><svg slot="icon" class="icon"><use href="#refresh"/></svg>重新连接</mdui-button>
+              <mdui-button id="btn-help" hidden><svg slot="icon" class="icon"><use href="#info"/></svg>恢复说明</mdui-button>
+            </div>
+          </div>
+        </mdui-card>
+        <div id="metrics" class="pair" hidden>
+          <mdui-card variant="filled" class="metric">
+            <div><svg class="icon"><use href="#block"/></svg>已拦截</div>
+            <strong id="st-denied">—</strong> 次
+          </mdui-card>
+          <mdui-card variant="filled" class="metric simulation">
+            <div><svg class="icon"><use href="#eye"/></svg>模拟拦截</div>
+            <strong id="st-would">—</strong> 次
+          </mdui-card>
+        </div>
+      </div>
 
-<section class="card">
-  <h2>操作</h2>
-  <div class="btns">
-    <button id="btn-load" class="primary">加载并启用</button>
-    <button id="btn-arm">Arm</button>
-    <button id="btn-disarm" class="danger">Disarm</button>
-    <button id="btn-kmi">检测 KMI</button>
-  </div>
-  <div class="note">Disarm 后保护暂停但模块仍驻留；重新 Arm 立即恢复。加载会按下方配置 insmod 并自动 arm。</div>
-</section>
+      <div class="stack">
+        <section id="runtime" hidden>
+          <div class="heading">
+            <h2>运行详情</h2>
+            <mdui-button id="btn-kmi" variant="text"><svg slot="icon" class="icon"><use href="#chip"/></svg>检测 KMI</mdui-button>
+          </div>
+          <mdui-card variant="filled">
+            <dl>
+              <div><dt><svg class="icon"><use href="#disk"/></svg>保护范围</dt><dd id="st-scope">—</dd></div>
+              <div><dt><svg class="icon"><use href="#tune"/></svg>运行模式</dt><dd id="st-mode">—</dd></div>
+              <div><dt><svg class="icon"><use href="#shield"/></svg>严格读保护</dt><dd id="st-strict">—</dd></div>
+              <div><dt><svg class="icon"><use href="#key-icon"/></svg>卸载密钥</dt><dd id="st-key">—</dd></div>
+              <div><dt><svg class="icon"><use href="#update"/></svg>OTA 模式</dt><dd id="st-disabled">—</dd></div>
+            </dl>
+          </mdui-card>
+        </section>
+        <section id="guide" hidden>
+          <div class="heading"><h2>连接指南</h2></div>
+          <mdui-card variant="filled" class="padded">
+            <ol>
+              <li><h3>打开管理器</h3><p>启动 KernelSU 或 APatch。</p></li>
+              <li><h3>选择 BlockDeviceGuardian</h3><p>在模块列表中找到已安装的模块。</p></li>
+              <li><h3>点击 WebUI</h3><p>连接后即可查看保护状态和拦截记录。</p></li>
+            </ol>
+            <div class="note"><svg class="icon"><use href="#info"/></svg><span>使用 Magisk？请通过 KSUWebUIStandalone 或 MMRL 打开。</span></div>
+          </mdui-card>
+        </section>
+        <mdui-card variant="filled" class="auto-row row">
+          <svg class="icon"><use href="#clock"/></svg>
+          <div><h3>自动刷新</h3><p id="refresh-time">每 5 秒检查一次</p></div>
+          <mdui-switch id="auto" checked aria-label="自动刷新"></mdui-switch>
+        </mdui-card>
+      </div>
+    </section>
 
-<section class="card">
-  <h2>配置 config.conf</h2>
-  <div class="row">
-    <div><div class="label">保护所有块设备</div>
-      <div class="desc">PROTECT_ALL：除 loop 外全部保护，忽略 protect.list</div></div>
-    <label class="switch"><input type="checkbox" id="cfg-protect-all"><span class="track"></span></label>
-  </div>
-  <div class="row">
-    <div><div class="label">严格读保护</div>
-      <div class="desc">STRICT_READ：读、写打开都拦；关掉只拦写（降级）</div></div>
-    <label class="switch"><input type="checkbox" id="cfg-strict-read"><span class="track"></span></label>
-  </div>
-  <div class="row">
-    <div><div class="label">Dry-run 观察模式</div>
-      <div class="desc">DRY_RUN：只记录 would_deny，不实际拒绝</div></div>
-    <label class="switch"><input type="checkbox" id="cfg-dry-run"><span class="track"></span></label>
-  </div>
-  <div class="row">
-    <div><div class="label">模式</div><div class="desc">MODE</div></div>
-    <select id="cfg-mode">
-      <option value="strict">strict</option>
-      <option value="system">system</option>
-    </select>
-  </div>
-  <div class="row">
-    <div><div class="label">宽限期（秒）</div>
-      <div class="desc">GRACE：加载后额外放行的秒数</div></div>
-    <input type="number" id="cfg-grace" min="0" max="3600" step="1" value="0">
-  </div>
-  <div class="btns" style="margin-top:12px">
-    <button id="btn-save" class="primary wide">保存配置</button>
-  </div>
-  <div class="note" id="cfg-note">配置在下次加载时生效。</div>
-</section>
+    <section id="settings" class="page" aria-label="配置" hidden>
+      <div>
+        <div class="heading"><h2>保护策略</h2><span id="dirty" hidden>未保存</span></div>
+        <mdui-card variant="filled" class="padded" id="config">
+          <div class="note"><svg class="icon"><use href="#info"/></svg><span id="cfg-note">正在读取配置…</span></div>
+          <div class="row">
+            <div><h3>保护所有块设备</h3><p>不含 loop 设备。关闭后仅保护清单中的设备。</p></div>
+            <mdui-switch id="cfg-protect-all" aria-label="保护所有块设备" disabled></mdui-switch>
+          </div>
+          <div class="row">
+            <div><h3>严格读保护</h3><p>同时拦截读写请求。关闭后仅拦截写入。</p></div>
+            <mdui-switch id="cfg-strict-read" aria-label="严格读保护" disabled></mdui-switch>
+          </div>
+          <div class="row">
+            <div><h3>观察模式（Dry-run）</h3><p>只记录模拟拦截次数，不实际阻止访问。</p></div>
+            <mdui-switch id="cfg-dry-run" aria-label="观察模式" disabled></mdui-switch>
+          </div>
+          <div class="pair fields">
+            <mdui-select id="cfg-mode" label="运行模式" variant="outlined" disabled>
+              <mdui-menu-item value="strict">strict</mdui-menu-item>
+              <mdui-menu-item value="system">system</mdui-menu-item>
+            </mdui-select>
+            <mdui-text-field id="cfg-grace" label="宽限期（秒）" type="number" variant="outlined" min="0" max="3600" step="1" disabled></mdui-text-field>
+          </div>
+          <p>加载后在宽限期内放行所有请求，设为 0 则立即生效。</p>
+          <div class="form-actions">
+            <mdui-button id="btn-reset" variant="text" hidden>撤销修改</mdui-button>
+            <mdui-button id="btn-save" disabled><svg class="icon" slot="icon"><use href="#check"/></svg>保存配置</mdui-button>
+          </div>
+        </mdui-card>
+      </div>
+      <div>
+        <div class="heading"><h2>模块管理</h2></div>
+        <mdui-card variant="filled" class="padded">
+          <h3>卸载内核模块</h3>
+          <p>停止保护并卸载当前内核模块，不删除安装文件。下次开机后仍会自动加载。</p>
+          <mdui-button variant="outlined" id="btn-unload" class="danger" disabled><svg class="icon" slot="icon"><use href="#power"/></svg>卸载模块</mdui-button>
+          <mdui-divider></mdui-divider>
+          <h3>OTA 模式</h3>
+          <p>系统升级前，卸载模块并禁用自动加载。升级后需在管理器中手动启用。</p>
+          <mdui-button variant="outlined" id="btn-ota" class="danger" disabled><svg class="icon" slot="icon"><use href="#update"/></svg>进入 OTA 模式</mdui-button>
+        </mdui-card>
+      </div>
+    </section>
 
-<section class="card">
-  <h2>卸载 / OTA</h2>
-  <input type="password" id="key" placeholder="输入安装时显示的卸载密钥" autocomplete="off">
-  <div class="btns" style="margin-top:10px">
-    <button id="btn-unload" class="danger">卸载模块</button>
-    <button id="btn-ota" class="danger">OTA 模式</button>
-  </div>
-  <div class="note"><b>OTA 模式</b>会卸载并禁用模块，重启后不再自动加载，需在 root 管理器里手动重新启用。密钥只保存在你手里，模块里只有它的 SHA-256 摘要。</div>
-</section>
+    <section id="logs" class="page" aria-label="日志" hidden>
+      <div>
+        <div class="heading">
+          <h2>最近拦截</h2>
+          <mdui-button id="btn-denials" variant="text" disabled><svg class="icon" slot="icon"><use href="#refresh"/></svg>读取日志</mdui-button>
+        </div>
+        <mdui-card variant="filled" class="padded">
+          <div id="denials" aria-live="polite" class="empty"><span id="log-hint"></span></div>
+          <details id="samples" hidden><summary>最近 20 条原始记录</summary><pre></pre></details>
+          <mdui-divider></mdui-divider>
+          <p>按进程汇总最近 200 条实际和模拟拦截日志。内核会限制日志频率，进程名最多显示 15 个字符，统计可能少于实际次数。</p>
+        </mdui-card>
+      </div>
+      <div class="stack">
+        <section id="result" hidden>
+          <div class="heading"><h2 id="result-title">操作结果</h2></div>
+          <mdui-card variant="filled" class="padded"><pre id="output"></pre></mdui-card>
+        </section>
+        <section>
+          <div class="heading"><h2>原始状态</h2></div>
+          <mdui-card variant="filled" class="padded"><pre id="log">正在读取状态…</pre></mdui-card>
+        </section>
+      </div>
+    </section>
+  </main>
 
-<section class="card">
-  <h2>最近拒绝</h2>
-  <div class="btns">
-    <button id="btn-denials" class="wide">查看最近被拒的进程</button>
-  </div>
-  <div id="denials" style="margin-top:10px"></div>
-  <div class="note">数据来自内核日志（dmesg）。内核对拒绝日志做了限速
-  （pr_info_ratelimited），所以这里看到的条数会少于上方「已拒绝打开」的
-  总计数，进程名也可能被截断到 15 字符——适合看「主要是谁在探」，
-  不适合当精确审计。</div>
-</section>
+  <mdui-navigation-bar id="nav" value="overview" label-visibility="labeled" aria-label="主导航">
+    <mdui-navigation-bar-item value="overview"><svg slot="icon" class="icon"><use href="#overview-icon"/></svg>概览</mdui-navigation-bar-item>
+    <mdui-navigation-bar-item value="settings"><svg slot="icon" class="icon"><use href="#tune"/></svg>配置</mdui-navigation-bar-item>
+    <mdui-navigation-bar-item value="logs"><svg slot="icon" class="icon"><use href="#list"/></svg>日志</mdui-navigation-bar-item>
+  </mdui-navigation-bar>
 
-<section class="card">
-  <h2>原始状态 / 日志</h2>
-  <pre id="log">…</pre>
-</section>
-
-<script>
-"use strict";
-const MODDIR = "/data/adb/modules/blockguardian";
-const CONTROL = MODDIR + "/control.sh";
-const $ = id => document.getElementById(id);
-let loaded = false, busy = false;
-
-/* ---- KernelSU WebUI bridge ----
-   Managers differ: callback style ksu.exec(cmd, "{}", cbName),
-   promise style resolving {errno,stdout,stderr}, or a bare string.
-   Normalise all three. */
-function exec(cmd) {
-  return new Promise(resolve => {
-    if (!window.ksu || typeof ksu.exec !== "function") {
-      resolve({errno: -1, stdout: "", stderr: "未检测到 KernelSU WebUI 接口（ksu.exec）。请在 KernelSU / APatch 管理器里打开本页。"});
-      return;
-    }
-    let done = false;
-    const finish = (errno, stdout, stderr) =>
-      { if (!done) { done = true; resolve({errno, stdout: stdout || "", stderr: stderr || ""}); } };
-    try {
-      const cbName = "bdg_cb_" + Date.now() + "_" + Math.floor(Math.random() * 1e6);
-      window[cbName] = (errno, stdout, stderr) => { delete window[cbName]; finish(errno, stdout, stderr); };
-      const ret = ksu.exec(cmd, "{}", cbName);
-      if (ret && typeof ret.then === "function") {
-        ret.then(r => {
-          delete window[cbName];
-          if (typeof r === "string") finish(0, r, "");
-          else finish(r.errno ?? 0, r.stdout, r.stderr);
-        }).catch(e => { delete window[cbName]; finish(1, "", String(e)); });
-      } else if (typeof ret === "string") {
-        delete window[cbName];
-        finish(0, ret, "");
-      }
-      setTimeout(() => { delete window[cbName]; finish(124, "", "命令超时"); }, 30000);
-    } catch (e) { finish(1, "", String(e)); }
-  });
-}
-function toast(msg) { try { window.ksu && ksu.toast && ksu.toast(msg); } catch (e) {} }
-function shQuote(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
-function log(text) { $("log").textContent = text; }
-function parseKV(text) {
-  const out = {};
-  for (const m of String(text).matchAll(/([A-Za-z_][A-Za-z0-9_]*)=([^\s]+)/g)) out[m[1]] = m[2];
-  return out;
-}
-
-async function refresh() {
-  if (busy) return;
-  const [status, conf] = await Promise.all([
-    exec("sh " + CONTROL + " status"),
-    exec("cat " + MODDIR + "/config.conf"),
-  ]);
-  const text = (status.stdout + status.stderr).trim();
-  log(text || "(无输出)");
-  const kv = parseKV(text);
-  loaded = /^loaded: yes/m.test(text);
-  const armed = kv.armed === "1";
-  const disabled = /disabled: yes/.test(text);
-  const dot = $("dot");
-  dot.className = "dot" + (loaded && armed ? " ok" : loaded ? " warn" : "");
-  $("hero-title").textContent =
-    disabled ? "OTA 禁用中" :
-    loaded && armed ? "保护已生效" :
-    loaded ? "已加载，未 Arm" : "未加载";
-  /* In protect_all mode the protect= count is the (unused) protect.list
-     size, often 0; showing it reads as "protecting nothing". */
-  $("hero-sub").textContent =
-    loaded ? ("mode=" + (kv.mode || "?") + " · dry_run=" + (kv.dry_run || "?") +
-              " · " + (kv.protect_all === "1"
-                ? "保护全部块设备（除 loop）"
-                : "protect.list " + (kv.protect || "?") + " 个设备")) :
-    disabled ? "在 root 管理器里重新启用后，重启自动加载" :
-    "点「加载并启用」，或重启后由 boot-completed 自动加载";
-  $("st-denied").textContent = kv.denied ?? "-";
-  $("st-would").textContent = kv.would_deny ?? "-";
-  $("st-scope").textContent = !loaded ? "-" :
-    kv.protect_all === "1" ? "全部（除 loop）" : "protect.list";
-  $("st-strict").textContent = !loaded ? "-" : kv.strict_read === "1" ? "开" : "关";
-  $("st-key").textContent = /keyhash: set/.test(text) ? "已设置" :
-    /keyhash: missing/.test(text) ? "缺失" : "-";
-  $("st-disabled").textContent = disabled ? "是" : "否";
-
-  const c = parseKV(conf.stdout);
-  if (document.activeElement.tagName !== "INPUT" &&
-      document.activeElement.tagName !== "SELECT") {
-    $("cfg-protect-all").checked = c.PROTECT_ALL !== "0";
-    $("cfg-strict-read").checked = c.STRICT_READ !== "0";
-    $("cfg-dry-run").checked = c.DRY_RUN === "1";
-    $("cfg-mode").value = c.MODE === "system" ? "system" : "strict";
-    $("cfg-grace").value = c.GRACE ?? "0";
-  }
-  /* control.sh set refuses while loaded; mirror that in the UI. */
-  for (const id of ["cfg-protect-all","cfg-strict-read","cfg-dry-run",
-                    "cfg-mode","cfg-grace","btn-save"])
-    $(id).disabled = loaded;
-  $("cfg-note").innerHTML = loaded
-    ? "<b>模块已加载，配置锁定。</b>先用密钥卸载，或改 config.conf 后重启。"
-    : "配置在下次加载时生效。";
-  $("btn-load").disabled = loaded || disabled;
-  $("btn-arm").disabled = !loaded || armed;
-  $("btn-disarm").disabled = !loaded || !armed;
-}
-
-async function run(label, cmd, confirmMsg) {
-  if (busy) return;
-  if (confirmMsg && !confirm(confirmMsg)) return;
-  busy = true;
-  log(label + " …");
-  const r = await exec(cmd);
-  busy = false;
-  const out = (r.stdout + r.stderr).trim();
-  log((out || "(无输出)") + "\n[exit " + r.errno + "]");
-  toast(r.errno === 0 ? label + "成功" : label + "失败");
-  await refresh();
-}
-
-/* Recent denials from the kernel log. Lines look like:
-   BlockDeviceGuardian (BDG): denied block open dev=fe00 major=254 comm=foo
-   (or "would deny" in dry-run). Ratelimited in the kernel, so this is a
-   sample of who is probing, not a complete record. */
-async function loadDenials() {
-  const box = $("denials");
-  box.textContent = "读取内核日志…";
-  const grep = "grep -E 'BlockDeviceGuardian.*(denied|would deny) block open'";
-  const r = await exec(
-    "out=$(dmesg 2>/dev/null | " + grep + " | tail -n 200); " +
-    "if [ -z \"$out\" ]; then out=$(logcat -d -b kernel 2>/dev/null | " +
-    grep + " | tail -n 200); fi; printf '%s' \"$out\"");
-  const lines = (r.stdout || "").split("\n").map(s => s.trim()).filter(Boolean);
-  box.textContent = "";
-  if (!lines.length) {
-    box.textContent = r.errno !== 0 && r.stderr
-      ? "读不到内核日志：" + r.stderr.trim()
-      : "内核日志里暂无拒绝记录（可能已被冲掉，或模块刚加载）。";
-    return;
-  }
-  const counts = new Map();
-  for (const line of lines) {
-    const m = line.match(/comm=(\S+)/);
-    const comm = m ? m[1] : "(未知)";
-    counts.set(comm, (counts.get(comm) || 0) + 1);
-  }
-  const head = document.createElement("div");
-  head.className = "note";
-  head.style.margin = "0 0 4px";
-  head.textContent = "最近 " + lines.length + " 条日志里，被拒最多的是：";
-  box.appendChild(head);
-  for (const [comm, n] of [...counts.entries()].sort((a, b) => b[1] - a[1])) {
-    const row = document.createElement("div");
-    row.className = "deny-row";
-    const name = document.createElement("span");
-    name.className = "comm";
-    name.textContent = comm;
-    const cnt = document.createElement("span");
-    cnt.className = "cnt";
-    cnt.textContent = n + " 次";
-    row.append(name, cnt);
-    box.appendChild(row);
-  }
-  const pre = document.createElement("pre");
-  pre.style.marginTop = "10px";
-  pre.textContent = lines.slice(-20).reverse().join("\n");
-  box.appendChild(pre);
-}
-$("btn-denials").onclick = loadDenials;
-
-$("btn-refresh").onclick = refresh;
-$("btn-load").onclick = () => run("加载", "sh " + CONTROL + " load");
-$("btn-arm").onclick = () => run("Arm", "sh " + CONTROL + " arm");
-$("btn-disarm").onclick = () => run("Disarm", "sh " + CONTROL + " disarm",
-  "Disarm 后块设备保护暂停，确定？");
-$("btn-kmi").onclick = () => run("检测 KMI", "sh " + CONTROL + " detect-kmi");
-$("btn-save").onclick = () => {
-  const grace = Math.max(0, Math.min(3600, parseInt($("cfg-grace").value || "0", 10) || 0));
-  const args = [
-    "protect_all=" + ($("cfg-protect-all").checked ? 1 : 0),
-    "strict_read=" + ($("cfg-strict-read").checked ? 1 : 0),
-    "dry_run=" + ($("cfg-dry-run").checked ? 1 : 0),
-    "mode=" + $("cfg-mode").value,
-    "grace=" + grace,
-  ].join(" ");
-  run("保存配置", "sh " + CONTROL + " set " + args);
-};
-function keyArg() {
-  const k = $("key").value.trim();
-  if (!k) { toast("先输入卸载密钥"); return null; }
-  return shQuote(k);
-}
-$("btn-unload").onclick = () => {
-  const k = keyArg(); if (!k) return;
-  run("卸载", "sh " + CONTROL + " unload " + k,
-    "卸载后块设备保护立即失效，确定？");
-};
-$("btn-ota").onclick = () => {
-  const k = keyArg(); if (!k) return;
-  run("OTA 模式", "sh " + CONTROL + " ota " + k,
-    "OTA 模式会卸载并禁用模块，重启后不再自动加载。确定？");
-};
-
-refresh();
-setInterval(() => { if ($("auto").checked) refresh(); }, 5000);
-</script>
+  <mdui-dialog id="confirm" close-on-esc close-on-overlay-click>
+    <p id="warning"></p>
+    <mdui-text-field id="key" type="password" label="卸载密钥" variant="outlined" autocomplete="off" helper="请输入安装时显示的密钥，不会保存。" hidden></mdui-text-field>
+    <mdui-button id="cancel" slot="action" variant="text">取消</mdui-button>
+    <mdui-button id="proceed" slot="action" class="danger">确认</mdui-button>
+  </mdui-dialog>
+  <mdui-dialog id="info-dialog" close-on-esc close-on-overlay-click>
+    <div id="info-body"></div>
+    <mdui-button slot="action" id="dismiss" variant="text">知道了</mdui-button>
+  </mdui-dialog>
 </body>
 </html>

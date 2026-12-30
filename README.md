@@ -30,15 +30,13 @@ su -c '/data/adb/modules/blockguardian/control.sh status'
 
 ## WebUI
 
-模块带 KernelSU WebUI（`webroot/index.html`，单文件、无外部依赖），在
-KernelSU / APatch 管理器的模块页打开即可：
+在 KernelSU / APatch 管理器的模块页打开 WebUI。界面支持浅色、深色和跟随系统三种主题。
 
-- 实时状态：是否加载 / arm、已拒绝次数、dry-run 本应拒绝次数、保护范围、
-  严格读保护、卸载密钥是否设置、OTA 禁用状态，5 秒自动刷新；
-- 操作：加载并启用、Arm、Disarm、检测 KMI；
-- 配置：`PROTECT_ALL` / `STRICT_READ` / `DRY_RUN` / `MODE` / `GRACE`
-  开关式编辑，经 `control.sh set` 保存（模块已加载时锁定，与命令行一致）；
-- 卸载 / OTA：输入安装时显示的卸载密钥后执行，密钥不保存、不回显。
+- **概览**：查看保护状态、实际和模拟拦截次数、保护范围及密钥状态。可加载、暂停（Disarm）、恢复（Arm）和检测 KMI。默认每 5 秒刷新一次。
+- **配置**：编辑 `PROTECT_ALL`、`STRICT_READ`、`DRY_RUN`、`MODE` 和 `GRACE`，刷新不会覆盖未保存的修改。模块已加载时配置锁定。卸载和 OTA 操作需在确认框中输入密钥，界面不保存、不回显密钥。
+- **日志**：按进程汇总最近的实际和模拟拦截记录，查看原始状态及上一次操作结果。
+
+`webroot/` 随模块完整打包，无需前端构建或联网。`vendor/mdui/` 中的 `mdui.css`、`mdui.global.js` 和 MIT 许可证来自 [mdui 2.1.5](https://www.npmjs.com/package/mdui/v/2.1.5)。在普通浏览器中打开 `webroot/index.html` 只会显示连接指南，不会执行模块命令。
 
 Magisk 本体没有 WebUI 入口，可用 KSUWebUIStandalone / MMRL 打开同一页面，
 或继续用 `control.sh` 命令行。
