@@ -112,14 +112,15 @@ KDIR=/opt/ddk/kdir/android14-6.1 KMI=android14-6.1 ./build-ko-ddK.sh
 
 **`kmi/` 目录不提交预编译产物。** KO 必须用与目标设备同款的 GKI 内核头文件编译：内核模块里的 `struct module` 布局必须和设备内核逐字节一致（android14-6.1 GKI 上是 1088 字节），用 vanilla 内核源码编出来的模块即使 vermagic 相同，加载时也会越界写坏内存。因此 KO 一律由 CI 的 DDK 容器产出。
 
-发布流程：
+发布流程：先提交版本号、更新清单和变更记录，再推送带 `v` 前缀的版本标签：
 
 ```sh
-git tag 0.9.4
-git push origin main --tags
+tag="v$(sed -n 's/^version=//p' module.prop)"
+git tag "$tag"
+git push origin "refs/tags/$tag"
 ```
 
-CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDeviceGuardian-0.9.4.zip` 并发到 Releases。刷机只装 Release 里的 zip，不要用仓库工作区里的产物。
+CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDeviceGuardian-<version>.zip` 并发到 Releases。确认安装包可下载后再执行 `git push origin main`，使管理器获取新的更新清单。刷机只装 Release 里的 zip，不要用仓库工作区里的产物。
 
 ## 版本
 
@@ -129,6 +130,8 @@ CI 会在 6 个 KMI 的 DDK 容器里各编一份 KO，打包成 `dist/BlockDevi
 - 0.9.3：把默认策略改回「任何打开都拦」。0.9.1 为了让卡死的机型能开机，把 `protect_all=1` 降级成只拦写、读放行，这个改动没有经过确认，属于越权改需求。0.9.3 起 `strict_read` 默认为 1：读、写打开一律 `EPERM`，只有 init/vold/ueventd/fsck 白名单放行；`STRICT_READ=0` 保留为显式降级开关。因为连读都拦，`PROTECT_ALL=1` 时 `system_dev` 取不到会直接拒绝加载。
 
 - 0.9.4：新增 KernelSU WebUI（状态查看、配置修改、Arm/Disarm、卸载/OTA、最近拒绝日志按进程聚合）；保护策略与 0.9.3 一致。
+- 0.9.5：新增远程更新（updateJson）。
+- 0.9.6：使用 MDUI 2 重做离线 WebUI，改进状态显示、配置编辑和拦截日志，统一发布版本信息。内核保护策略不变。
 
 ## License
 
