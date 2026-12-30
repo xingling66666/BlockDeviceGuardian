@@ -7,15 +7,16 @@ Telegram频道：[点我进频道](https://t.me/BlockDeviceGuardian)
 ## 工作方式
 
 - **不在开机阶段加载。** `post-fs-data.sh` 只清理旧版 `/data/adb/post-fs-data.d/Aa0.sh` 和旧版 `service.sh` 启动器，不会 insmod。
-- 由 `boot-completed.sh` 在开机完成后直接执行 `control.sh load` 并 `arm`。不再检测 Launcher，不依赖 `dumpsys`，也没有固定 `sleep N` 启动延时。
+- 由 `boot-completed.sh` 在开机完成后直接执行 `control.sh load` 并 `arm`。不检测 Launcher，也没有固定 `sleep N` 启动延时。加载时可选用 `dumpsys --pid` 识别 Boot Control HAL，识别失败不影响启动保护。
 - 旧的 `service.sh` 不再打包；升级时 `post-fs-data.sh` 会删除残留在模块目录里的旧文件，避免它继续等待桌面。
 - 加载后保护**除 loop 设备以外的所有块设备**，**任何打开操作都拦**：任何用户进程以读或写方式打开非 loop 块设备都返回 `EPERM`（errno=1），不再区分读写。loop 设备、字符设备、普通文件不拦。
-- 系统进程白名单（`init`/`vold`/`vold_prepare_subdirs`/`ueventd`/`fsck`/`fsck.f2fs`/`e2fsck`）是**唯一放行通道**：命中白名单的进程可以读写受保护设备，避免 vold/fsck 被拒绝后把存储栈卡死。因为现在连读也拦，`system_dev` 变成**必需项**：`PROTECT_ALL=1` 时取不到 `system_dev` 会拒绝加载，而不是带着残缺白名单上线。
+- 系统进程白名单（`init`/`vold`/`vold_prepare_subdirs`/`ueventd`/`fsck`/`fsck.f2fs`/`e2fsck`）可以读写受保护设备，避免 vold/fsck 被拒绝后把存储栈卡死。取不到 `system_dev` 时拒绝加载。
+- **Boot Control HAL 单独放行**：加载时查询已注册的 `android.hardware.boot.IBootControl/default`，核对可执行文件所在目录、文件系统设备号和 inode。内核只允许这个进程（TGID）及其线程以只读或读写方式打开当前 `boot_a` 或 `boot_b` 所在的整盘，不额外放行分区节点或其他磁盘。部分高通 GPT 实现查询分区表也用 `O_RDWR`；这是整盘读写权限，并非只允许读 GPT 扇区。`comm` 只用于日志，不用于鉴权。
 - 内核线程（`current->mm == NULL`）不拦，避免内核自己的块 I/O 被误伤。
 - 拒绝日志使用 `pr_info_ratelimited` 限流：拒绝路径跑在 BRK 异常处理里（关中断、禁抢占），无限流的 `printk` 会把一次拒绝放大成硬卡死。
 - 模块加载后持有自身引用，普通 `rmmod` 返回 `EPERM`。暂停和卸载均由内核校验控制密钥；暂停不会解除卸载锁。
 
-这意味着加载后 `dd`、`mount`、`blkid`、OTA、USB 存储挂载等对块设备的打开都会被拒绝，读写都一样，这是“保护所有块设备、任何打开都不行”的预期代价。能正常工作的只有白名单里的 init/vold/ueventd/fsck。由于模块在开机完成后才加载，开机阶段本身也不会被波及。
+这意味着加载后，白名单外的 `dd`、`mount`、`blkid`、OTA、USB 存储挂载等对受保护块设备的打开都会被拒绝，读写都一样。由于模块在开机完成后才加载，开机阶段本身也不会被波及。
 
 ## 安装 / 检查
 
@@ -27,6 +28,8 @@ su -c '/data/adb/modules/blockguardian/control.sh status'
 ```
 
 `armed=1`、`protect_all=1` 才表示保护已生效。状态里的 `denied` 是已拒绝的块设备打开次数。
+
+`bootctl_pid` 和 `bootctl_disk` 分别显示加载时识别的 Boot Control HAL 进程号和整盘主次设备号。若无法核实服务或磁盘，则显示 `0` 和 `0:0`，不启用例外。服务重启更换 PID 后需重新加载模块才能匹配新进程。
 
 ## WebUI
 

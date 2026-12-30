@@ -38,11 +38,11 @@ load_rmmod() {
     if [ -n "$BB" ]; then "$BB" rmmod "$@"; else rmmod "$@"; fi
 }
 
-devno() {
+file_stat() {
     if [ -n "$BB" ]; then
-        "$BB" stat -Lc '%t:%T' "$1" 2>/dev/null && return 0
+        "$BB" stat -Lc "$1" "$2" 2>/dev/null && return 0
     fi
-    stat -Lc '%t:%T' "$1" 2>/dev/null
+    stat -Lc "$1" "$2" 2>/dev/null
 }
 
 # st_dev of the system partition, used by the kernel whitelist for real
@@ -50,11 +50,7 @@ devno() {
 # device number in decimal, not a block-device major:minor pair.
 system_dev() {
     for _p in /system/bin/init /system /; do
-        if [ -n "$BB" ]; then
-            _d=$("$BB" stat -Lc '%d' "$_p" 2>/dev/null)
-        else
-            _d=$(stat -Lc '%d' "$_p" 2>/dev/null)
-        fi
+        _d=$(file_stat '%d' "$_p")
         [ -n "$_d" ] || continue
         [ "$_d" != 0 ] || continue
         printf '%s\n' "$_d"
@@ -63,6 +59,36 @@ system_dev() {
     return 1
 }
 
+# Resolve only the registered AIDL service. No process-name or PID-only fallback.
+bootctl_rule() {
+    _pid=$(dumpsys -t 1 --pid android.hardware.boot.IBootControl/default 2>/dev/null) || return 1
+    case "$_pid" in ''|0|1|*[!0-9]*) return 1 ;; esac
+    _proc="/proc/$_pid/exe"
+    _exe=$(readlink "$_proc" 2>/dev/null) || return 1
+    case "${_exe%/*}" in
+        /vendor/bin/hw|/odm/bin/hw|/system/bin/hw|/system_ext/bin/hw) ;;
+        *) return 1 ;;
+    esac
+    _id=$(file_stat '%d:%i' "$_proc") || return 1
+    [ "$_id" = "$(file_stat '%d:%i' "$_exe")" ] || return 1
+    [ "${_id%:*}" = "$(file_stat '%d' "${_exe%/*}")" ] || return 1
+
+    # GPT queries use the parent disk, not the boot partition itself. Resolve
+    # via sysfs: partition and disk can even have different major numbers.
+    _slot=$(getprop ro.boot.slot_suffix 2>/dev/null)
+    case "$_slot" in _a|_b) ;; *) return 1 ;; esac
+    for _dir in /dev/block/by-name /dev/block/bootdevice/by-name; do
+        _part=$(readlink -f "$_dir/boot$_slot" 2>/dev/null) || continue
+        [ -b "$_part" ] || continue
+        _sys=$(readlink -f "/sys/class/block/${_part##*/}" 2>/dev/null) || continue
+        [ -f "$_sys/partition" ] || continue
+        grep -qx "PARTNAME=boot$_slot" "$_sys/uevent" 2>/dev/null || continue
+        _disk=$(cat "${_sys%/*}/dev" 2>/dev/null) || continue
+        printf '%s:%s:%s\n' "$_pid" "$_id" "$_disk"
+        return 0
+    done
+    return 1
+}
 
 # Build the kernel dev_t list from protect.list.  Only partitions that
 # actually exist on this device are included; boot/init_boot/userdata are
@@ -80,7 +106,7 @@ collect_protect() {
             for _suffix in "" "$_slot" _a _b; do
                 _p="$_dir/${_line}${_suffix}"
                 [ -e "$_p" ] || continue
-                _t=$(devno "$_p")
+                _t=$(file_stat '%t:%T' "$_p")
                 [ -n "$_t" ] || continue
                 case "$_t" in 0:0) continue ;; esac
                 case ",$_out," in *",$_t,"*) continue ;; esac
@@ -128,7 +154,8 @@ do_load() {
         fi
     fi
     [ -n "$KEYHASH" ] || echo "warning: $MODDIR/key.sha256 missing; disarm and unload are locked"
-    load_insmod "$KO" mode="$MODE" grace="$GRACE" dry_run="$DRY_RUN" strict_read="$STRICT_READ" protect_all="$PROTECT_ALL" arm=0 protect="$PROTECT_DEVS" system_dev="${SYSTEM_DEV:-0}" keyhash="$KEYHASH"
+    BOOTCTL=$(bootctl_rule) || BOOTCTL=
+    load_insmod "$KO" mode="$MODE" grace="$GRACE" dry_run="$DRY_RUN" strict_read="$STRICT_READ" protect_all="$PROTECT_ALL" arm=0 protect="$PROTECT_DEVS" system_dev="${SYSTEM_DEV:-0}" bootctl="$BOOTCTL" keyhash="$KEYHASH"
     rc=$?
     if [ $rc -eq 0 ]; then
         if [ "$PROTECT_ALL" = "1" ]; then

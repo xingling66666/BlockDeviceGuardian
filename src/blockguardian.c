@@ -45,6 +45,10 @@ static unsigned int bg_protected_major[BG_MAX_PROTECTED];
 static unsigned int bg_protected_minor[BG_MAX_PROTECTED];
 static int bg_protected_count;
 static unsigned int bg_system_dev;
+static char *bg_bootctl_rule = "";
+static unsigned int bg_bootctl_tgid;
+static dev_t bg_bootctl_fs, bg_bootctl_disk;
+static unsigned long bg_bootctl_ino;
 
 module_param_named(mode, bg_mode_str, charp, 0444);
 MODULE_PARM_DESC(mode, "strict (default) or system");
@@ -54,6 +58,8 @@ module_param_named(protect, bg_protect, charp, 0444);
 MODULE_PARM_DESC(protect, "protected dev_t list, hex major:minor separated by spaces/commas (empty = allow all block devices)");
 module_param_named(system_dev, bg_system_dev, uint, 0444);
 MODULE_PARM_DESC(system_dev, "st_dev of the system partition (decimal); system executables on this device may read protected block devices");
+module_param_named(bootctl, bg_bootctl_rule, charp, 0400);
+MODULE_PARM_DESC(bootctl, "Boot Control HAL tgid:st_dev:inode:disk_major:disk_minor (decimal; empty disables exception)");
 module_param_named(grace, bg_grace_secs, int, 0444);
 MODULE_PARM_DESC(grace, "boot grace seconds (default 0; 0 = protect immediately)");
 module_param_named(protect_all, bg_protect_all, bool, 0444);
@@ -84,13 +90,42 @@ static const char *const bg_system_exec_names[] = {
     "fsck", "fsck.f2fs", "e2fsck",
 };
 
+static void __init bg_init_bootctl(void)
+{
+    unsigned int tgid, fs, maj, min;
+    unsigned long ino;
+    int n = 0;
+
+    if (!*bg_bootctl_rule)
+        return;
+    if (sscanf(bg_bootctl_rule, "%u:%u:%lu:%u:%u%n",
+               &tgid, &fs, &ino, &maj, &min, &n) != 5 ||
+        !n || bg_bootctl_rule[n] || tgid <= 1 || !fs || !ino ||
+        !maj || MAJOR(MKDEV(maj, min)) != maj || min > MINORMASK) {
+        pr_warn("BlockDeviceGuardian (BDG): invalid bootctl rule; exception disabled\n");
+        return;
+    }
+    bg_bootctl_tgid = tgid;
+    bg_bootctl_fs = new_decode_dev(fs); /* userspace stat(2) encoding */
+    bg_bootctl_ino = ino;
+    bg_bootctl_disk = MKDEV(maj, min);
+}
+
+/* Some GPT libraries open O_RDWR even when querying a header. Only allow
+ * read-capable opens of this one whole disk by the registered HAL process. */
+static bool bg_bootctl_allowed(const struct inode *inode, dev_t dev, fmode_t mode)
+{
+    return bg_bootctl_tgid && dev == bg_bootctl_disk && (mode & FMODE_READ) &&
+           task_tgid_nr(current) == bg_bootctl_tgid &&
+           inode->i_sb->s_dev == bg_bootctl_fs && inode->i_ino == bg_bootctl_ino;
+}
+
 /*
- * A process may read protected block devices only if its executable is
- * one of the real system binaries on the system partition.  The check is
- * on the executable's inode device + basename, not on current->comm:
- * prctl(PR_SET_NAME) must not be able to forge this.
+ * Check the executable under RCU. The Boot Control HAL has a separate,
+ * disk-scoped rule and must never enter the general system whitelist.
+ * current->comm is untrusted and used for logging only.
  */
-static bool bg_exe_allowed(void)
+static bool bg_exe_allowed(dev_t dev, fmode_t mode)
 {
     struct mm_struct *mm = current->mm;
     struct file *exe;
@@ -119,8 +154,10 @@ static bool bg_exe_allowed(void)
     exe = rcu_dereference(mm->exe_file);
     if (exe && exe->f_path.dentry) {
         inode = file_inode(exe);
-        if (inode && inode->i_sb &&
-            (unsigned int)inode->i_sb->s_dev == bg_system_dev) {
+        if (inode && inode->i_sb && bg_bootctl_allowed(inode, dev, mode)) {
+            ok = true;
+        } else if (inode && inode->i_sb &&
+                   (unsigned int)inode->i_sb->s_dev == bg_system_dev) {
             name = (const char *)exe->f_path.dentry->d_name.name;
             for (i = 0; name && i < ARRAY_SIZE(bg_system_exec_names); i++) {
                 if (!strcmp(name, bg_system_exec_names[i])) {
@@ -209,7 +246,7 @@ static int bg_pre_handler(struct kprobe *p, struct pt_regs *regs)
         return 0;
     }
 
-    if (bg_exe_allowed()) {
+    if (bg_exe_allowed(dev, (fmode_t)regs->regs[1])) {
         atomic_long_inc(&bg_allowed_system);
         return 0;
     }
@@ -436,12 +473,13 @@ static ssize_t bg_proc_read(struct file *file, char __user *buf, size_t count,
     int len;
 
     len = snprintf(tmp, sizeof(tmp),
-                   "BlockDeviceGuardian (BDG) 0.9.7: enabled=%d armed=%d mode=%s dry_run=%d strict_read=%d protect_all=%d grace=%d left=%lld protect=%d system_dev=%u rmmod_locked=%d unload_authorized=%d denied=%ld other_allowed=%ld system_allowed=%ld read_allowed=%ld boot_allowed=%ld would_deny=%ld hook=blkdev_get_by_dev\n",
+                   "BlockDeviceGuardian (BDG) 0.9.7: enabled=%d armed=%d mode=%s dry_run=%d strict_read=%d protect_all=%d grace=%d left=%lld protect=%d system_dev=%u bootctl_pid=%u bootctl_disk=%u:%u rmmod_locked=%d unload_authorized=%d denied=%ld other_allowed=%ld system_allowed=%ld read_allowed=%ld boot_allowed=%ld would_deny=%ld hook=blkdev_get_by_dev\n",
                    1, bg_armed ? 1 : 0,
                    bg_mode == 1 ? "system(exe-whitelist)" : "strict(exe-whitelist)",
                    bg_dry_run ? 1 : 0, bg_strict_read ? 1 : 0, bg_protect_all ? 1 : 0,
                    bg_grace_secs, bg_grace_left(),
-                   bg_protected_count, bg_system_dev, bg_self_ref ? 1 : 0,
+                   bg_protected_count, bg_system_dev, bg_bootctl_tgid,
+                   MAJOR(bg_bootctl_disk), MINOR(bg_bootctl_disk), bg_self_ref ? 1 : 0,
                    bg_unload_authorized ? 1 : 0,
                    atomic_long_read(&bg_denied),
                    atomic_long_read(&bg_allowed_other),
@@ -547,6 +585,7 @@ static int __init bg_init(void)
 
     bg_grace_deadline = ktime_get_seconds() + bg_grace_secs;
     bg_armed = bg_arm_on_load;
+    bg_init_bootctl();
 
     {
         char *p = bg_protect;
